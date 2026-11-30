@@ -3,7 +3,7 @@
 	// with a brush that selects a tuition range shared with the earnings chart.
 	import * as d3 from 'd3';
 	import { onMount, untrack } from 'svelte';
-	import { CONTROLS, fmtInt, fmtUSD, fmtUSDk, tuitionOf } from '$lib/data/summarize.js';
+	import { CONTROLS, controlByKey, fmtInt, fmtUSD, fmtUSDk, tuitionOf } from '$lib/data/summarize.js';
 	import { createTooltip } from './tooltip.js';
 	import CollegeMark from './CollegeMark.svelte';
 	import { collegePath } from './collegeMarks.js';
@@ -23,7 +23,14 @@
 
 	const BIN = 2500;
 	const GAP = 2;
-	const margin = { top: 34, right: 14, bottom: 46, left: 44 };
+	// The left margin is worked out in draw(): tick labels + the rotated y-axis title (one line, or wrapped
+	// when the plot is too short for it).
+	const MARGIN = { top: 22, right: 14, bottom: 46 };
+	const Y_TITLE = `Number of schools in each ${fmtUSD(BIN)} tuition band`;
+	const Y_TITLE_SIZE = 12;
+	const Y_TITLE_LINE = 14;
+	// A selected college's line and shape use its school type's color, like the search results and legend.
+	const typeColor = (school) => controlByKey.get(school.control)?.color ?? 'var(--ink)';
 
 	let width = $state(0);
 	let svgEl;
@@ -75,11 +82,26 @@
 	}
 
 	function draw(binData, range, colleges, width, height, plain) {
-		const innerW = width - margin.left - margin.right;
-		const innerH = height - margin.top - margin.bottom;
-		const x = d3.scaleLinear().domain([0, xMax]).range([0, innerW]);
-		const y = d3.scaleLinear().domain([0, yMax]).nice().range([innerH, 0]);
 		const svg = d3.select(svgEl).attr('width', width).attr('height', height);
+		const innerH = height - MARGIN.top - MARGIN.bottom;
+		const y = d3.scaleLinear().domain([0, yMax]).nice().range([innerH, 0]);
+
+		// Measure text in the chart's own font with a hidden scratch element.
+		const probe = svg.selectAll('text.probe').data([null]).join('text').attr('class', 'probe').attr('visibility', 'hidden');
+		const textW = (str, size) => probe.attr('font-size', size).text(str).node().getComputedTextLength();
+		// Wrap the y title into as few lines as fit along the plot's height.
+		const titleLines = [];
+		for (const word of Y_TITLE.split(' ')) {
+			const last = titleLines.length - 1;
+			if (last >= 0 && textW(`${titleLines[last]} ${word}`, Y_TITLE_SIZE) <= innerH) titleLines[last] += ` ${word}`;
+			else titleLines.push(word);
+		}
+		// d3's axis draws tick labels at 10px, 3px left of the plot.
+		const tickW = d3.max(y.ticks(5), (t) => textW(fmtInt(t), 10)) ?? 0;
+		probe.text('');
+		const margin = { ...MARGIN, left: Math.ceil(tickW + 3 + 8 + titleLines.length * Y_TITLE_LINE + 2) };
+		const innerW = width - margin.left - margin.right;
+		const x = d3.scaleLinear().domain([0, xMax]).range([0, innerW]);
 
 		const root = svg
 			.selectAll('g.root')
@@ -103,16 +125,23 @@
 			)
 			.call((g) => g.select('.domain').remove())
 			.call((g) => g.selectAll('.tick line').attr('stroke', 'var(--grid)'));
-		root
+		// Y title: rotated to read bottom to top, centered on the plot, just inside the chart's left edge
+		const yLabel = root
 			.selectAll('text.y-label')
 			.data([null])
 			.join('text')
 			.attr('class', 'y-label')
-			.attr('x', -margin.left)
-			.attr('y', -18)
+			.attr('transform', `translate(${-margin.left},${innerH / 2}) rotate(-90)`)
+			.attr('text-anchor', 'middle')
 			.attr('fill', 'var(--ink-2)')
-			.attr('font-size', 12)
-			.text(`Number of schools in each ${fmtUSD(BIN)} tuition band`);
+			.attr('font-size', Y_TITLE_SIZE);
+		yLabel
+			.selectAll('tspan')
+			.data(titleLines)
+			.join('tspan')
+			.attr('x', 0)
+			.attr('y', (_, i) => Y_TITLE_SIZE + i * Y_TITLE_LINE)
+			.text((d) => d);
 
 		// X axis
 		root
@@ -190,24 +219,27 @@
 			.data(markData, (d) => d.school.unitid)
 			.join((enter) => {
 				const g = enter.append('g').attr('class', 'school-mark').attr('pointer-events', 'none');
-				g.append('line');
+				g.append('line').attr('class', 'halo');
+				g.append('line').attr('class', 'stem');
 				g.append('path').attr('class', 'shape');
 				g.append('text').attr('class', 'name');
 				return g;
 			});
 		mark.attr('transform', (d) => `translate(${x(d.t)},0)`);
-		mark.select('line').attr('y1', (d) => d.top).attr('y2', innerH).attr('stroke', 'var(--ink)').attr('stroke-width', 1.5);
+		// A surface-colored halo under the line keeps it visible over bars of the same color.
+		mark.select('line.halo').attr('y1', (d) => d.top).attr('y2', innerH).attr('stroke', 'var(--surface)').attr('stroke-width', 4);
+		mark.select('line.stem').attr('y1', (d) => d.top).attr('y2', innerH).attr('stroke', (d) => typeColor(d.school)).attr('stroke-width', 1.5);
 		mark
 			.select('path.shape')
 			.attr('transform', (d) => `translate(0,${d.top})`)
 			.attr('d', (d) => collegePath(d.school.mark, 70))
 			.attr('fill', 'var(--surface)')
-			.attr('stroke', 'var(--ink)')
+			.attr('stroke', (d) => typeColor(d.school))
 			.attr('stroke-width', 2);
 		// The label goes on whichever side of the marker has more room and is shortened to fit it
 		// (about 6.8px per character at 12px bold), so it never runs past the chart.
 		const roomRight = (d) => innerW + margin.right - x(d.t) - 10;
-		const roomLeft = (d) => x(d.t) + margin.left - 10;
+		const roomLeft = (d) => x(d.t) - 10; // stay clear of the rotated y-axis title
 		const toRight = (d) => roomRight(d) >= roomLeft(d);
 		const markLabel = (d) => {
 			const value = ` · ${fmtUSD(d.t)}`;
@@ -303,11 +335,11 @@
 		{/each}
 	{/if}
 	{#if colleges.length === 1}
-		<span class="key"><CollegeMark index={colleges[0].mark} />Your school</span>
+		<span class="key"><CollegeMark index={colleges[0].mark} color={typeColor(colleges[0])} />Your school</span>
 	{:else}
 		{#each colleges as c (c.unitid)}
 			<span class="key college-key" title={c.name}>
-				<CollegeMark index={c.mark} /><span class="key-name">{c.name}</span>{` · ${fmtUSD(tuitionOf(c, residency))}`}
+				<CollegeMark index={c.mark} color={typeColor(c)} /><span class="key-name">{c.name}</span>{` · ${fmtUSD(tuitionOf(c, residency))}`}
 			</span>
 		{/each}
 	{/if}
