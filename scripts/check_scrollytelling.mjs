@@ -190,14 +190,14 @@ try {
 	await walk(page, 'desktop', true);
 
 	// User selections survive scrolling: set range, college, residency and major, then walk the story.
-	// Type the range into the step-1 filter bar: open its tuition chip, then fill both inputs
+	// Set the range with the step-1 filter bar's tuition slider: move each handle as a drag would (input, then
+	// the release's change)
 	await page.evaluate(async (lo, hi) => {
 		const frame = () => new Promise((r) => setTimeout(r, 50));
-		document.querySelector('[data-testid="cost-tuition"]')?.click();
-		await frame();
-		for (const [id, v] of [['cost-range-lo', lo], ['cost-range-hi', hi]]) {
-			const el = document.getElementById(id);
+		for (const [end, v] of [['lo', lo], ['hi', hi]]) {
+			const el = document.querySelector(`[data-testid="cost-tuition-${end}"]`);
 			el.value = v;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
 			el.dispatchEvent(new Event('change', { bubbles: true }));
 			await frame();
 		}

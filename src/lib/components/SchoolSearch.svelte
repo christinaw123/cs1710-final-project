@@ -1,7 +1,10 @@
 <script>
 	// Accessible combobox for adding a college. The chosen colleges live on the page (shown as chips in each
 	// filter bar); this field only finds the next one, so it empties after each pick and leaves out colleges
-	// already chosen.
+	// already chosen. Each suggestion names the college's type (public or private), in the charts' colors,
+	// so readers don't have to know it beforehand.
+	import { controlByKey } from '$lib/data/summarize.js';
+
 	let {
 		schools,
 		onselect,
@@ -85,6 +88,7 @@
 	{#if open && matches.length}
 		<ul id="{id}-list" role="listbox">
 			{#each matches as s, i (s.unitid)}
+				{@const type = controlByKey.get(s.control)}
 				<li
 					id="{id}-{i}"
 					role="option"
@@ -95,7 +99,14 @@
 						choose(s);
 					}}
 				>
-					<span>{s.name}</span><span class="loc">{s.city}, {s.state}</span>
+					<span class="name">{s.name}</span>
+					<span class="meta">
+						<span class="loc">{s.city}, {s.state}</span>
+						{#if type}
+							<span class="sep" aria-hidden="true">·</span>
+							<span class="type"><span class="dot" style:background={type.color} aria-hidden="true"></span>{type.label}</span>
+						{/if}
+					</span>
 				</li>
 			{/each}
 		</ul>
@@ -203,10 +214,11 @@
 		right: auto;
 		width: max(100%, min(380px, calc(100vw - 32px)));
 	}
+	/* Name on top; location and type (with the charts' color for that type) beneath it */
 	li {
 		display: flex;
-		justify-content: space-between;
-		gap: 12px;
+		flex-direction: column;
+		gap: 1px;
 		padding: 6px 8px;
 		border-radius: 6px;
 		cursor: pointer;
@@ -215,9 +227,29 @@
 	li:hover {
 		background: var(--wash);
 	}
-	.loc {
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 6px;
+		font-size: 12.5px;
 		color: var(--muted);
+	}
+	.loc,
+	.type {
 		white-space: nowrap;
+	}
+	.type {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--ink-2);
+	}
+	.dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		flex: none;
 	}
 	.none {
 		position: absolute;

@@ -5,11 +5,10 @@
 	// Where the price toggle only matters through the tuition range (it decides which colleges fall in the
 	// range), it is not listed on its own: the range chip names it and its editor holds the toggle.
 	// On phones the bar can fold into a one-line summary to save room in the sticky chart panels.
-	import { tick } from 'svelte';
 	import SchoolSearch from './SchoolSearch.svelte';
 	import CollegeMark from './CollegeMark.svelte';
 	import { MAX_COLLEGES } from './collegeMarks.js';
-	import { fmtInt, fmtUSDk } from '$lib/data/summarize.js';
+	import { fmtInt, fmtUSD, fmtUSDk, schoolsInRange, tuitionOf } from '$lib/data/summarize.js';
 
 	let {
 		idPrefix, // unique per copy, for the inputs' ids
@@ -35,43 +34,83 @@
 	const priceInRange = $derived(hasTuition && !hasPrice);
 
 	let open = $state(false);
-	let editing = $state(false);
-	let rangeEl = $state(null);
-
-	async function openEditor() {
-		editing = true;
-		await tick();
-		rangeEl?.querySelector('.editor input')?.focus();
+	// The tuition range is a two-handle slider that sits in the bar itself, over a thin histogram of the
+	// colleges, so it never opens over the chart.
+	// ---- Slider ----
+	const STEP = 500; // dollars per slider step
+	const BIN = 2500; // the cost chart's band width
+	// While a handle moves, `draft` holds the live range; the shared range (and every chart) updates on release,
+	// like the cost chart's brush. With nothing chosen, the handles sit at the two ends ("any").
+	let draft = $state(null);
+	const shown = $derived(draft ?? range ?? [0, xMax]);
+	const isAll = (r) => r[0] <= 0 && r[1] >= xMax;
+	function slide(end, value) {
+		const v = +value;
+		const [lo, hi] = shown;
+		// The handles can't cross: each stops one step short of the other
+		draft = end === 'lo' ? [Math.min(v, hi - STEP), hi] : [lo, Math.max(v, lo + STEP)];
 	}
-	// The editor folds back into the chip once focus leaves it (the inputs' change events have already fired).
-	// Only focus leaving the editor's own controls counts: Chromium also reports a focus-out when the clicked
-	// chip is swapped for the inputs, which must not close them again.
-	function closeIfLeft(e) {
-		if (editing && e.target.closest('.editor') && !rangeEl.contains(e.relatedTarget)) editing = false;
+	// Pointer dragging is handled here rather than by the inputs, so a press anywhere on the slider moves the
+	// nearer handle (when the handles overlap, the drag's direction picks one). Keys still go to the inputs.
+	let sliderEl = $state(null);
+	let dragEnd = null; // 'lo' | 'hi' | 'tie' while a pointer drags
+	function valueAt(clientX) {
+		const box = sliderEl.getBoundingClientRect();
+		const half = parseFloat(getComputedStyle(sliderEl).getPropertyValue('--thumb-half')) || 9;
+		const f = (clientX - box.left - half) / Math.max(1, box.width - 2 * half);
+		return Math.min(xMax, Math.max(0, Math.round((f * xMax) / STEP) * STEP));
 	}
-	function onRangeKey(e) {
-		if (e.key === 'Enter') e.currentTarget.dispatchEvent(new Event('change', { bubbles: true }));
-		else if (e.key === 'Escape') {
-			editing = false;
-			tick().then(() => rangeEl?.querySelector('.tuition')?.focus());
+	function onSliderDown(e) {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		const v = valueAt(e.clientX);
+		const [lo, hi] = shown;
+		const dLo = Math.abs(v - lo);
+		const dHi = Math.abs(v - hi);
+		dragEnd = dLo < dHi ? 'lo' : dHi < dLo ? 'hi' : v < lo ? 'lo' : v > hi ? 'hi' : 'tie';
+		sliderEl.setPointerCapture(e.pointerId);
+		if (dragEnd !== 'tie') pointTo(dragEnd, v);
+	}
+	function onSliderMove(e) {
+		if (!dragEnd) return;
+		const v = valueAt(e.clientX);
+		if (dragEnd === 'tie') {
+			if (v === shown[0] || v === shown[1]) return; // wait for a direction
+			dragEnd = v < shown[0] ? 'lo' : 'hi';
 		}
+		pointTo(dragEnd, v);
 	}
-
-	// Same rules as the brush: an empty pair clears the range, an inverted one is ignored.
-	function setRange(lo, hi, input) {
-		if (lo === '' && hi === '') return onrange(null);
-		const a = Number(lo);
-		const b = Number(hi);
-		if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) {
-			input.value = range ? range[input.dataset.end === 'lo' ? 0 : 1] : '';
-			return;
+	function onSliderUp() {
+		if (!dragEnd) return;
+		dragEnd = null;
+		commit();
+	}
+	function pointTo(end, v) {
+		slide(end, v);
+		// Keep keyboard focus on the handle being dragged, so arrow keys carry on from it
+		sliderEl.querySelector(`input[data-end="${end}"]`)?.focus({ preventScroll: true });
+	}
+	function commit() {
+		if (!draft) return;
+		onrange(isAll(draft) ? null : draft); // both handles at the ends means no range
+		draft = null;
+	}
+	// Mini histogram: schools per $2,500 band at the current price (in-state or out-of-state), as in the cost chart
+	const bins = $derived.by(() => {
+		const n = Math.max(1, Math.ceil(xMax / BIN));
+		const counts = new Array(n).fill(0);
+		for (const s of schools ?? []) {
+			const t = tuitionOf(s, residency);
+			if (t != null) counts[Math.min(n - 1, Math.floor(t / BIN))]++;
 		}
-		onrange([Math.max(0, a), Math.min(xMax, b)]);
-	}
+		return counts;
+	});
+	const binMax = $derived(Math.max(1, ...bins));
+	const liveCount = $derived(schoolsInRange(schools ?? [], residency, shown).size);
+	const pct = (v) => (xMax ? (v / xMax) * 100 : 0);
 
 	const resLabel = $derived(residency === 'out' ? 'Out-of-state' : 'In-state');
 	const rangeLabel = $derived(range ? `${fmtUSDk(range[0])}–${fmtUSDk(range[1])}` : 'any');
-	const countLabel = $derived(range && count != null ? `${fmtInt(count)} ${count === 1 ? 'school' : 'schools'}` : '');
 </script>
 
 {#snippet priceToggle()}
@@ -122,61 +161,72 @@
 		{/if}
 		{#if hasPrice}{@render priceToggle()}{/if}
 		{#if hasTuition}
-			<!-- The range reads as a chip and opens into inputs, so the whole bar fits on one line. Chip and editor
-			     both stay rendered in one grid cell (the hidden one invisible), so the slot is always as wide as the
-			     editor and opening it never resizes the bar. -->
-			<div class="range" class:editing bind:this={rangeEl} onfocusout={closeIfLeft}>
-					<div class="editor" class:ghost={!editing} inert={!editing} role="group" aria-label="Tuition range">
-						<span class="range-label" aria-hidden="true">Tuition</span>
-						<label>
-							<span aria-hidden="true">$</span><span class="sr-only">Tuition from</span>
-							<input
-								id="{idPrefix}-range-lo"
-								data-end="lo"
-								type="number"
-								min="0"
-								step="500"
-								placeholder="any"
-								value={range ? range[0] : ''}
-								onchange={(e) => setRange(e.currentTarget.value, range ? range[1] : xMax, e.currentTarget)}
-								onkeydown={onRangeKey}
+			<!-- The tuition range lives in the bar: a two-handle slider over a thin histogram of how many colleges
+			     charge each price, with the range and its school count beside it. Nothing opens over the chart. -->
+			<div class="range" role="group" aria-label="Tuition range">
+				<span class="range-label" aria-hidden="true">Tuition</span>
+				<div class="slide-stack">
+					<svg class="mini" viewBox="0 0 {bins.length} 1" preserveAspectRatio="none" aria-hidden="true">
+						{#each bins as c, i (i)}
+							<rect
+								x={i + 0.08}
+								width="0.84"
+								y={1 - c / binMax}
+								height={c / binMax}
+								class:in={!isAll(shown) && (i + 1) * BIN > shown[0] && i * BIN < shown[1]}
 							/>
-						</label>
-						<span aria-hidden="true">–</span>
-						<label>
-							<span aria-hidden="true">$</span><span class="sr-only">to</span>
-							<input
-								id="{idPrefix}-range-hi"
-								data-end="hi"
-								type="number"
-								min="0"
-								step="500"
-								placeholder="any"
-								value={range ? range[1] : ''}
-								onchange={(e) => setRange(range ? range[0] : 0, e.currentTarget.value, e.currentTarget)}
-								onkeydown={onRangeKey}
-							/>
-						</label>
-						{#if priceInRange}{@render priceToggle()}{/if}
-						<button class="done" onclick={() => (editing = false)}>Done</button>
+						{/each}
+					</svg>
+					<!-- The two range inputs inside are the accessible controls; this is only the surface pointers drag on -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="slider"
+						style="--lo: {pct(shown[0])}%; --hi: {pct(shown[1])}%"
+						bind:this={sliderEl}
+						onpointerdown={onSliderDown}
+						onpointermove={onSliderMove}
+						onpointerup={onSliderUp}
+						onpointercancel={onSliderUp}
+						onlostpointercapture={onSliderUp}
+					>
+						<div class="track" aria-hidden="true"><span class="fill" class:all={isAll(shown)}></span></div>
+						<input
+							type="range"
+							min="0"
+							max={xMax}
+							step={STEP}
+							data-end="lo"
+							data-testid="{idPrefix}-tuition-lo"
+							value={shown[0]}
+							aria-label="Lowest tuition"
+							aria-valuetext={fmtUSD(shown[0])}
+							oninput={(e) => slide('lo', e.currentTarget.value)}
+							onchange={commit}
+						/>
+						<input
+							type="range"
+							min="0"
+							max={xMax}
+							step={STEP}
+							data-end="hi"
+							data-testid="{idPrefix}-tuition-hi"
+							value={shown[1]}
+							aria-label="Highest tuition"
+							aria-valuetext={fmtUSD(shown[1])}
+							oninput={(e) => slide('hi', e.currentTarget.value)}
+							onchange={commit}
+						/>
 					</div>
-					<div class="field" class:ghost={editing} inert={editing} class:has-x={range}>
-						<button
-							class="tuition"
-							class:on={range}
-							data-testid="{idPrefix}-tuition"
-							onclick={openEditor}
-							title="Change the tuition range"
-						>
-							<span class="range-label">Tuition</span>
-							<strong>{rangeLabel}</strong>
-							{#if range && priceInRange}<span class="res-note">{resLabel.toLowerCase()}</span>{/if}
-							{#if countLabel}<span class="count">· {countLabel}</span>{/if}
-						</button>
-						{#if range}
-							<button class="x" aria-label="Clear the tuition range" title="Clear the tuition range" onclick={() => onrange(null)}>×</button>
-						{/if}
-					</div>
+				</div>
+				<span class="readout" class:on={!isAll(shown)} data-testid="{idPrefix}-tuition" aria-live="polite">
+					{#if isAll(shown)}Any tuition{:else}<strong>{fmtUSDk(shown[0])}–{fmtUSDk(shown[1])}</strong>{/if}
+					<span class="count">· {fmtInt(liveCount)} {liveCount === 1 ? 'school' : 'schools'}</span>
+				</span>
+				{#if range}
+					<button class="clear" aria-label="Clear the tuition range" title="Clear the tuition range" onclick={() => onrange(null)}>×</button>
+				{/if}
+				<!-- Where the bar has no price switch of its own, it appears once a range is set (the range depends on it) -->
+				{#if priceInRange && range}{@render priceToggle()}{/if}
 			</div>
 		{/if}
 		{@render children?.()}
@@ -206,10 +256,11 @@
 		border: 1px solid var(--border);
 		border-radius: 10px;
 	}
-	/* One row, so the bar can hug its controls (Chrome sizes a wrapping row by its widest item); a range being
-	   edited wraps inside its own box instead. Only narrow columns let the controls wrap. */
+	/* The college search, price switch and any chart-specific controls share the first line; the tuition range
+	   always takes a line of its own beneath them, so the slider never runs past the bar's edge */
 	.controls {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px 10px;
 	}
@@ -266,7 +317,7 @@
 		min-width: 170px;
 		max-width: 300px;
 	}
-	/* The price switch and the range chip keep their size; the college field is the one that gives way */
+	/* The price switch and the tuition range keep their size; the college field is the one that gives way */
 	.segmented.res,
 	.range {
 		flex-shrink: 0;
@@ -286,78 +337,170 @@
 	.segmented.res button + button {
 		border-left: var(--ctl-border);
 	}
-	/* Chip and editor share one cell; whichever is hidden still holds its space */
+	/* ---- Tuition range, in the bar: label, histogram-over-slider, readout, clear ---- */
 	.range {
-		display: grid;
-		align-items: center;
-		min-width: 0;
-	}
-	.range > .editor,
-	.range > .field {
-		grid-area: 1 / 1;
-	}
-	.ghost {
-		visibility: hidden;
-	}
-	.editor {
+		--thumb: 14px;
+		--thumb-half: 7px;
+		order: 10; /* after any chart-specific controls, which stay on the first line */
+		flex: 1 0 100%;
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
+		height: var(--ctl-h);
 		min-width: 0;
-	}
-	/* Only a column too narrow for the editor's single row lets it wrap */
-	@container (max-width: 640px) {
-		.editor {
-			flex-wrap: wrap;
-		}
 	}
 	.range-label {
 		font-weight: 600;
 		color: var(--ink);
 	}
-	.field {
+	/* The histogram sits right above the track, both inset by half a handle so the bars line up with prices */
+	.slide-stack {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		width: 240px;
+		max-width: 50%;
+		height: 100%;
+	}
+	.mini {
+		display: block;
+		width: 100%;
+		height: 12px;
+		padding: 0 var(--thumb-half);
+		box-sizing: border-box;
+		overflow: visible;
+	}
+	.mini rect {
+		fill: var(--axis);
+	}
+	.mini rect.in {
+		fill: var(--ink-2);
+	}
+	/* Two native range inputs share one track, so each handle stays keyboard- and screen-reader-friendly; the
+	   pointer goes to the slider itself (see onSliderDown), so neither input blocks the other */
+	.slider {
 		position: relative;
-		justify-self: start;
-	}
-	.tuition {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: var(--ctl-h);
-		padding: 0 10px;
-		font-size: 13px;
-		color: var(--ink-2);
-		white-space: nowrap;
-		background: var(--surface);
-		border: var(--ctl-border);
-		border-radius: var(--ctl-radius);
+		flex: none;
+		height: var(--thumb);
+		margin-bottom: 1px;
 		cursor: pointer;
+		touch-action: none; /* a drag on the slider moves a handle, not the page */
 	}
-	.has-x .tuition {
-		padding-right: 30px;
+	.track {
+		position: absolute;
+		left: var(--thumb-half);
+		right: var(--thumb-half);
+		top: 50%;
+		height: 3px;
+		transform: translateY(-50%);
+		background: var(--grid);
+		border-radius: 2px;
 	}
-	.tuition:hover,
-	.done:hover {
-		border-color: var(--ink-2);
+	.fill {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: var(--lo);
+		right: calc(100% - var(--hi));
+		background: var(--ink);
+		border-radius: 2px;
 	}
-	.tuition strong {
-		font-weight: 500;
+	/* With no range chosen the whole track is "in", drawn quietly */
+	.fill.all {
+		background: var(--muted);
+	}
+	.slider input[type='range'] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		background: none;
+		pointer-events: none;
+		-webkit-appearance: none;
+		appearance: none;
+	}
+	.slider input[type='range']::-webkit-slider-runnable-track {
+		background: none;
+		border: 0;
+	}
+	.slider input[type='range']::-moz-range-track {
+		background: none;
+		border: 0;
+	}
+	.slider input[type='range']::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: var(--thumb);
+		height: var(--thumb);
+		border-radius: 50%;
+		background: var(--surface);
+		border: 2px solid var(--ink);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+	}
+	.slider input[type='range']::-moz-range-thumb {
+		width: var(--thumb);
+		height: var(--thumb);
+		box-sizing: border-box;
+		border-radius: 50%;
+		background: var(--surface);
+		border: 2px solid var(--ink);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+	}
+	.slider input[type='range']:focus-visible {
+		outline: none;
+	}
+	.slider input[type='range']:focus-visible::-webkit-slider-thumb {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.slider input[type='range']:focus-visible::-moz-range-thumb {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	/* The readout has a fixed width (room for "$62.5K–$62.5K · 1,876 schools"): if it grew while a handle is
+	   dragged, the bar could shift the slider under the pointer */
+	.readout {
+		width: 15.5em;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 		color: var(--muted);
 	}
-	.tuition.on strong {
+	.readout.on {
+		color: var(--ink-2);
+	}
+	.readout strong {
 		font-weight: 600;
 		color: var(--ink);
 	}
-	.count {
-		font-variant-numeric: tabular-nums;
-	}
-	/* In narrow chart columns the range's school count gives way first, so the college name stays readable */
+	/* In narrow chart columns the school count gives way first, so the rest stays readable */
 	@container (max-width: 680px) {
-		.tuition .count {
+		.readout {
+			width: 7.5em;
+		}
+		.readout .count {
 			display: none;
 		}
 	}
-	/* Clear button inside the right edge of a control, the same as the college search's */
+	.clear {
+		width: 22px;
+		height: 22px;
+		margin-left: -6px;
+		padding: 0;
+		font-size: 16px;
+		line-height: 1;
+		color: var(--ink-2);
+		background: transparent;
+		border: 0;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.clear:hover {
+		color: var(--ink);
+		background: var(--wash);
+	}
+	/* Clear button inside the right edge of a college chip, the same as the college search's */
 	.x {
 		position: absolute;
 		right: 4px;
@@ -378,29 +521,6 @@
 		color: var(--ink);
 		background: var(--wash);
 	}
-	.editor label {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-	}
-	.editor input {
-		width: 80px;
-		height: var(--ctl-h);
-		padding: 0 8px;
-		font-size: 13px;
-		border: var(--ctl-border);
-		border-radius: var(--ctl-radius);
-	}
-	.done {
-		height: var(--ctl-h);
-		padding: 0 12px;
-		font-size: 13px;
-		font-weight: 600;
-		background: var(--surface);
-		border: var(--ctl-border);
-		border-radius: var(--ctl-radius);
-		cursor: pointer;
-	}
 	.summary {
 		display: none;
 	}
@@ -410,8 +530,17 @@
 			width: auto;
 		}
 		/* 16px keeps iOS Safari from zooming in when an input is focused */
-		.editor input {
-			font-size: 16px;
+		/* On a phone the range takes its own row, with a wider slider and bigger handles for fingers */
+		.range {
+			--thumb: 22px;
+			--thumb-half: 11px;
+			flex-basis: 100%;
+			height: auto;
+		}
+		.slide-stack {
+			flex: 1;
+			width: auto;
+			max-width: none;
 		}
 		.college {
 			flex-basis: 100%;

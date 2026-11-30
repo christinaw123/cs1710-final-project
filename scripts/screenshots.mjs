@@ -120,19 +120,19 @@ try {
 	);
 	check('reset removes selected-range marks', selAfterReset === 0);
 
-	// Empty selection via the typed range inputs
-	// Type the range into the step-1 filter bar: open its tuition chip, then fill both inputs
+	// Empty selection via the tuition slider
+	// Set the range with the step-1 filter bar's tuition slider: move each handle as a drag would (input, then
+	// the release's change)
 	await page.evaluate(async (lo, hi) => {
 		const frame = () => new Promise((r) => setTimeout(r, 50));
-		document.querySelector('[data-testid="cost-tuition"]')?.click();
-		await frame();
-		for (const [id, v] of [['cost-range-lo', lo], ['cost-range-hi', hi]]) {
-			const el = document.getElementById(id);
+		for (const [end, v] of [['lo', lo], ['hi', hi]]) {
+			const el = document.querySelector(`[data-testid="cost-tuition-${end}"]`);
 			el.value = v;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
 			el.dispatchEvent(new Event('change', { bubbles: true }));
 			await frame();
 		}
-	}, '59600', '59700');
+	}, '61500', '62000'); // no college charges $61,500–$62,000
 	await new Promise((r) => setTimeout(r, 300));
 	const emptyMsg = await page.$eval('#earnings', (el) => el.textContent.includes('No schools'));
 	check('empty tuition range shows an empty-state message', emptyMsg);

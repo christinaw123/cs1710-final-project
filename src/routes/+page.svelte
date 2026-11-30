@@ -25,6 +25,7 @@
 	import MajorPicker from '$lib/components/MajorPicker.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import CollegeMark from '$lib/components/CollegeMark.svelte';
+	import ProgressDots from '$lib/components/ProgressDots.svelte';
 	import { MAX_COLLEGES } from '$lib/components/collegeMarks.js';
 
 	let data = $state(null);
@@ -48,6 +49,7 @@
 	// It drives *emphasis* (what is dimmed for narration) and never touches the user selections above.
 	let tuitionStep = $state(null);
 	let bridgeStep = $state(null); // which bridge panel is showing (null before the reader reaches it)
+	let answerStep = $state(null); // which takeaway panel is showing (same pinned-panel format as the bridge)
 	let earningsStep = $state(null);
 	let vw = $state(1200);
 	let vh = $state(900);
@@ -485,6 +487,39 @@
 	const gapRows = $derived(f ? [...f.tuition_quartile_gap_within_major.values].sort((a, b) => a.gap - b.gap) : []);
 	const tuitionMed = (label) => f.tuition_by_control.values[label];
 	const short = (t) => t.split(',')[0];
+
+	// Takeaway: how far apart majors are inside one college. Each row runs from one major's early pay to another's,
+	// on a dollar scale shared by every row in its panel.
+	const earnAt = (unitid, cip) => programsByUnit.get(unitid)?.find((p) => p.cip === cip)?.earn ?? null;
+	const majorName = (cip) => short(majorByCip.get(cip)?.title ?? cip);
+	// Back to the hook: History vs. Computer Science (the closest reported major to Bezos's EE and CS degree;
+	// Princeton's electrical engineering earnings are withheld for privacy), with Huang's own major marked.
+	const HOOK_LOW = '5401';
+	const HOOK_HIGH = '1107';
+	const HOOK_EE = '1410';
+	const hookSpread = $derived(
+		data
+			? HOOK_PEOPLE.map((p) => ({
+					key: p.key,
+					label: `${p.school} (${p.name.split(' ')[1]})`,
+					lo: { name: majorName(HOOK_LOW), earn: earnAt(p.unitid, HOOK_LOW) },
+					hi: { name: majorName(HOOK_HIGH), earn: earnAt(p.unitid, HOOK_HIGH) },
+					mark: p.key === 'huang' ? { name: 'Electrical Engineering, his major', earn: earnAt(p.unitid, HOOK_EE) } : null
+				})).filter((r) => r.lo.earn != null && r.hi.earn != null)
+			: []
+	);
+	// The reader's own colleges, for the closing line: how far apart the lowest- and highest-paid reported majors
+	// are at each (colleges with fewer than two reporting majors are left out). Empty when nothing was picked.
+	const yourGaps = $derived(
+		picks
+			.map(({ school }) => {
+				const e = (programsByUnit.get(school.unitid) ?? []).map((p) => p.earn).filter((v) => v != null);
+				return e.length < 2 ? null : { name: school.name, gap: d3.max(e) - d3.min(e) };
+			})
+			.filter(Boolean)
+			.sort((x, y) => x.gap - y.gap)
+	);
+	const spreadMax = (rows) => Math.ceil(d3.max(rows, (r) => r.hi?.earn ?? 0) / 20000) * 20000 || 1;
 </script>
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
@@ -525,6 +560,7 @@
 		<h1>Does a more expensive college mean a bigger paycheck?</h1>
 		<p class="dek">Let us first look at the story of two engineers. One went to an Ivy League school, the other to a state school. 
 			Both ended up becoming billionaires and the centerpieces of the AI boom.</p>
+		<p class="byline ui" data-testid="byline">By Christina Wong, Owen Jin and William Wu</p>
 	</div>
 </header>
 
@@ -657,19 +693,46 @@
 				<div class="panel" class:shown={(bridgeStep ?? 0) === 1} aria-hidden={(bridgeStep ?? 0) !== 1}>
 					<div class="panel-body">
 						<p class="panel-insight">
-							Bezos and Huang are two extraordinary stories, and two outliers: few graduates of any college go on to
-							found a trillion-dollar company. For most families, college is an investment: pay tuition now, earn a
-							bigger paycheck later.
+							Bezos and Huang are two extraordinary stories, and two outliers. Few graduates of any college go on to
+							found a trillion-dollar company. For most families, college is an investment. They pay tuition now and
+							hope for a bigger paycheck later.
 						</p>
 						<h2 class="panel-q">Does paying more for college pay off?</h2>
 					</div>
 				</div>
+				<!-- What the data is, said plainly before any chart -->
 				<div class="panel" class:shown={(bridgeStep ?? 0) === 2} aria-hidden={(bridgeStep ?? 0) !== 2}>
 					<div class="panel-body">
 						<p class="panel-insight">
-							To find out, we compared what <strong>{count(data.schools.length, 'college')}</strong> charge with what
-							their bachelor’s graduates earn a year after graduating, in two steps:
+							To find out, we turned to the <strong>College Scorecard</strong>, the U.S. Department of Education’s
+							public record of the colleges that take federal student aid.
 						</p>
+						<ul class="data-facts" aria-label="What the data covers" data-testid="data-facts">
+							<li>
+								<span class="fact-n">{fmtInt(data.schools.length)}</span>
+								<span class="fact-t">four-year colleges, public and private, and the yearly tuition each one publishes
+									before financial aid</span>
+							</li>
+							<li>
+								<span class="fact-n">{fmtInt(f.scope.programs)}</span>
+								<span class="fact-t">programs, each one a major at one college, covering the bachelor’s degrees awarded
+									in 2020–21 and 2021–22</span>
+							</li>
+							<li>
+								<span class="fact-n">1 year</span>
+								<span class="fact-t">after graduating, the typical (median) salary of each program’s graduates, in 2024
+									dollars</span>
+							</li>
+						</ul>
+						<p class="data-note ui">
+							Salaries count graduates who received federal aid and were working. Details in
+							<a href="#appendix-a">Appendix A</a>.
+						</p>
+					</div>
+				</div>
+				<div class="panel" class:shown={(bridgeStep ?? 0) === 3} aria-hidden={(bridgeStep ?? 0) !== 3}>
+					<div class="panel-body">
+						<p class="panel-insight">We follow the money in two steps.</p>
 						<ol class="panel-qs" aria-label="The two questions">
 							<li><span class="roadmap-n ui">1</span>What does college cost?</li>
 							<li><span class="roadmap-n ui">2</span>What do graduates earn?</li>
@@ -678,7 +741,7 @@
 				</div>
 			</div>
 			<div class="bridge-steps" aria-hidden="true">
-				{#each [0, 1, 2] as i (i)}<div class="bridge-step" data-step={i}></div>{/each}
+				{#each [0, 1, 2, 3] as i (i)}<div class="bridge-step" data-step={i}></div>{/each}
 			</div>
 			</Scrolly>
 		</section>
@@ -730,9 +793,8 @@
 					</li>
 					<li class="story-step {stepState(tuitionStep, 1)}" data-step="1">
 						<strong>Why so wide? It depends on the type of school.</strong>
-						<span class="swatch" style:background="var(--c-public)"></span>Public colleges cluster at the low end:
-						{fmtPct(story.pubUnder15, 0)} of them charge in-state students under $15,000. Other schools are grayed
-						out, not removed.
+						<span class="swatch" style:background="var(--c-public)"></span>Public colleges cluster at the low end,
+						where {fmtPct(story.pubUnder15, 0)} of them charge in-state students under $15,000.
 					</li>
 					<li class="story-step {stepState(tuitionStep, 2)}" data-step="2">
 						<strong><span class="swatch" style:background="var(--c-nonprofit)"></span>Private nonprofits spread across
@@ -741,9 +803,9 @@
 						$20,000 or more, but their prices ran from {fmtUSD(story.npMin)} to {fmtUSD(story.npMax)}.
 					</li>
 					<li class="story-step {stepState(tuitionStep, 3)}" data-step="3">
-						<strong>Now find your place.</strong> All three groups are back, and the controls above the chart are now
-						on. Try searching for a college you know (or up to three to compare), or drag across the chart to pick a
-						price range. Your choices carry into the charts below.
+						<strong>So where does your college fall?</strong> Search for one you know, or up to three to compare, or
+						drag across the chart to mark a price range. Whatever you pick travels with you through the rest of the
+						story.
 					</li>
 				</ol>
 			</Scrolly>
@@ -830,33 +892,31 @@
 				</div>
 				<ol class="steps" aria-label="Flow story">
 					<li class="story-step {stepState(flowStep, 0)}" data-step="0">
-						<strong>Follow the degrees.</strong> Each band is bachelor’s degrees, flowing from the college’s price, to
-						the field studied, to what that program’s graduates typically earned a year later. Each price group has about
-						{count(flowStory.perGroup, 'college')}, but the cheaper half, below the median price, awards
-						{fmtPct(flowStory.cheapHalfShare, 0)} of the degrees.
+						<strong>Every band is a stream of bachelor’s degrees.</strong> It starts at the college’s price, passes
+						through the field its graduates studied, and ends at what they typically earned a year later. Each price
+						group holds about {count(flowStory.perGroup, 'college')}, yet the cheaper half, below the median price,
+						awards {fmtPct(flowStory.cheapHalfShare, 0)} of the degrees.
 					</li>
 					<li class="story-step {stepState(flowStep, 1)}" data-step="1">
-						<strong>The cheapest colleges ({flowStory.cheapest} percentile by price).</strong> We’ve clicked their bar
-						on the left for you (the ringed one), so the colored flows are their graduates. {fmtPct(flowStory.cheap[3], 0)}
-						of their graduates’ degrees with reported pay landed in the top pay band ({flowStory.top.name} percentile,
-						{flowStory.top.range}), and {fmtPct(flowStory.cheap[0], 0)} in the bottom ({flowStory.bottom.name}).
+						<strong>Start at the cheapest colleges</strong>, the {flowStory.cheapest} percentile by price, whose
+						graduates now light up in color. {fmtPct(flowStory.cheap[3], 0)} of their degrees with reported pay landed in
+						the top pay band ({flowStory.top.name} percentile, {flowStory.top.range}), and
+						{fmtPct(flowStory.cheap[0], 0)} in the bottom ({flowStory.bottom.name}).
 					</li>
 					<li class="story-step {stepState(flowStep, 2)}" data-step="2">
-						<strong>The priciest ({flowStory.priciest} percentile).</strong> Now we’ve clicked the top bar.
-						{fmtPct(flowStory.pricey[3], 0)} reached the
-						top band, compared with {fmtPct(flowStory.cheap[3], 0)} at the cheapest. Price shows up.
+						<strong>At the priciest colleges</strong>, the {flowStory.priciest} percentile, the picture shifts.
+						{fmtPct(flowStory.pricey[3], 0)} of their degrees reached the top band, compared with
+						{fmtPct(flowStory.cheap[3], 0)} at the cheapest. Price shows up.
 					</li>
 					<li class="story-step {stepState(flowStep, 3)}" data-step="3">
-						<strong>But the field matters more.</strong> This time we’ve clicked two fields in the middle.
-						{fmtPct(flowStory.engCheap, 0)} of engineering degrees reached
-						the top band at the cheapest colleges, and {fmtPct(flowStory.engPricey, 0)} at the priciest. Psychology
-						degrees almost never did, {flowStory.psyMaxTop < 0.01 ? 'under 1%' : `at most ${fmtPct(flowStory.psyMaxTop, 0)}`}
-						at any price.
+						<strong>But the field matters more.</strong> Even at the cheapest colleges,
+						{fmtPct(flowStory.engCheap, 0)} of engineering degrees reached the top band, rising to
+						{fmtPct(flowStory.engPricey, 0)} at the priciest. Psychology degrees almost never got there,
+						{flowStory.psyMaxTop < 0.01 ? 'under 1%' : `at most ${fmtPct(flowStory.psyMaxTop, 0)}`} at any price.
 					</li>
 					<li class="story-step {stepState(flowStep, 4)}" data-step="4">
-						<strong>Your turn.</strong> Click any dark bar (a price group on the left, a field in the middle, or a
-						pay band on the right) to follow its graduates. Click it again to clear. Next, we look at pay major by
-						major.
+						<strong>Every price group, field and pay band tells its own version.</strong> Any dark bar on the chart
+						lights up its graduates’ paths. Next, the story moves from broad fields to individual majors.
 					</li>
 				</ol>
 			</Scrolly>
@@ -961,25 +1021,24 @@
 				</div>
 				<ol class="steps" aria-label="Earnings story">
 					<li class="story-step {stepState(earningsStep, 0)}" data-step="0">
-						<strong>How to read this chart.</strong> Each row is a major, ordered by degrees awarded. The dot is the
-						<em>median program</em>: the middle of colleges’ reported medians one year after graduation. The bar spans
+						<strong>How to read this chart.</strong> Each row is a major, ordered by degrees awarded. The dot marks the
+						<em>median program</em>, the middle of colleges’ reported medians one year after graduation. The bar spans
 						the middle 50% of programs, so a wide bar means earnings vary a lot by college.
 					</li>
 					<li class="story-step {stepState(earningsStep, 1)}" data-step="1">
 						<strong>The most popular major is not the best paid.</strong> Business administration accounts for
 						{fmtPct(story.bus.share)} of bachelor’s degrees, more than any other major. Its median program,
-						{fmtUSD(story.bus.p50)}, ranks {ordinal(story.busRank)} of the 20 most common majors. Other majors are dimmed
-						for emphasis, not removed.
+						{fmtUSD(story.bus.p50)}, ranks {ordinal(story.busRank)} of the 20 most common majors.
 					</li>
 					<li class="story-step {stepState(earningsStep, 2)}" data-step="2">
 						<strong>Majors differ by tens of thousands.</strong> Nursing’s median program reported
-						{fmtUSD(story.nur.p50)}; English’s reported {fmtUSD(story.eng.p50)}, a gap of {fmtUSD(story.gap)}. Within one
+						{fmtUSD(story.nur.p50)}, while English’s reported {fmtUSD(story.eng.p50)}, a gap of {fmtUSD(story.gap)}. Within one
 						of the 20 most common majors, the middle half of programs typically spans about {fmtUSD(story.withinIqr)}.
 					</li>
 					<li class="story-step {stepState(earningsStep, 3)}" data-step="3">
-						<strong>Now compare for yourself.</strong> All majors are back. Click a row, or use the major menu above the
-						chart, to see every college’s program. Pick up to three colleges to compare, or set a tuition range in the
-						filters above the chart to compare those schools with all schools.
+						<strong>Behind every dot are hundreds of colleges.</strong> Choosing a major, from its row or the menu above
+						the chart, opens up each college’s program below, with the colleges and price range you picked along the
+						way.
 					</li>
 				</ol>
 			</Scrolly>
@@ -993,8 +1052,8 @@
 						Each dot is one college’s program. {detailTrend}
 						{#if detailInRange}
 							{#if detailInRange.length}
-								Your range: {fmtInt(detailInRange.length)} {detailInRange.length === 1 ? 'program' : 'programs'}, typical pay
-								{fmtUSD(d3.median(detailInRange, (p) => p.earn))}.
+								In your range, {fmtInt(detailInRange.length)} {detailInRange.length === 1 ? 'program reports' : 'programs report'} typical
+								pay of {fmtUSD(d3.median(detailInRange, (p) => p.earn))}.
 							{:else}
 								No program in your range reports pay.
 							{/if}
@@ -1037,53 +1096,145 @@
 			{/if}
 		</section>
 
-		<!-- 4. TAKEAWAY: answers the hook's question with the data, then hands the reader the tools -->
+		<!-- 4. TAKEAWAY: answers the hook's question one idea per screen, in the bridge's pinned cross-fading panels -->
 		<section class="wrap" id="takeaway">
-			<p class="step ui">3 · So does the college you go to matter?</p>
-			<h2>Less than what you study</h2>
-			<p class="prose">For a typical graduate, a different major changes early pay far more than a pricier college does.</p>
+			<Scrolly bind:step={answerStep} class="bridge-scroller answer-scroller">
+				<div class="bridge-stage">
+					{#snippet panel(i, body)}
+						<div class="panel" class:shown={(answerStep ?? 0) === i} aria-hidden={(answerStep ?? 0) !== i} data-testid="answer-panel-{i}">
+							<div class="panel-body">{@render body()}</div>
+						</div>
+					{/snippet}
 
-			<figure class="gaps ui" data-testid="takeaway-gaps">
-				<figcaption>Gap in the median program’s earnings one year after graduating</figcaption>
-				<div class="gap-row">
-					<p class="gap-label"><strong>Switch majors</strong>{short(f.between_vs_within.lowest_major)} → {short(f.between_vs_within.highest_major)}</p>
-					<div class="gap-track" aria-hidden="true"><span class="gap-bar" style:width="100%"></span></div>
-					<p class="gap-val">{fmtUSD(f.between_vs_within.between_gap)}</p>
+					{#snippet answer()}
+						<p class="step ui">3 · So does the college you go to matter?</p>
+						<h2 class="panel-q">Less than what you study</h2>
+						<p class="panel-insight after">
+							For a typical graduate, a different major changes early pay far more than a pricier college does.
+						</p>
+					{/snippet}
+					{@render panel(0, answer)}
+
+					<!-- One row per college: a bar from one major's early pay to another's, on the panel's shared scale -->
+					{#snippet spread(rows, testid)}
+						{@const max = spreadMax(rows)}
+						<figure class="spread ui" data-testid={testid}>
+							{#each rows as r (r.key)}
+								<div class="spread-row">
+									<p class="spread-label"><strong>{r.label}</strong></p>
+									<div class="spread-track" aria-hidden="true">
+											<span class="spread-bar" style:left="{(r.lo.earn / max) * 100}%" style:width="{((r.hi.earn - r.lo.earn) / max) * 100}%"></span>
+											<span class="spread-end" style:left="{(r.lo.earn / max) * 100}%"></span>
+											<span class="spread-end" style:left="{(r.hi.earn / max) * 100}%"></span>
+											{#if r.mark?.earn != null}<span class="spread-mark" style:left="{(r.mark.earn / max) * 100}%"></span>{/if}
+										</div>
+										<p class="spread-ends">
+											<span>{r.lo.name} <b>{fmtUSD(r.lo.earn)}</b></span>
+											<span class="gap">+{fmtUSD(r.hi.earn - r.lo.earn)}</span>
+											<span>{r.hi.name} <b>{fmtUSD(r.hi.earn)}</b></span>
+										</p>
+										{#if r.mark}
+											<p class="spread-note"><span class="spread-mark-key"></span>{r.mark.name}: {r.mark.earn != null ? fmtUSD(r.mark.earn) : 'not reported'}</p>
+										{/if}
+								</div>
+							{/each}
+							<figcaption>Median earnings one year after graduating · scale $0–{fmtUSD(max)}</figcaption>
+						</figure>
+					{/snippet}
+
+					{#snippet hook()}
+						<p class="panel-insight">Back at Bezos’s and Huang’s colleges, the major splits graduates’ pay wide open.</p>
+						{@render spread(hookSpread, 'takeaway-hook')}
+						<p class="spread-foot ui">
+							Computer science is the closest major to Bezos’s that both colleges report. Princeton withholds its
+							electrical engineering earnings for privacy.
+						</p>
+					{/snippet}
+					{@render panel(1, hook)}
+
+					{#snippet gaps()}
+						<p class="panel-insight">
+							But Bezos and Huang aren’t typical, and neither are their colleges. Across every college in the data, the
+							gap between majors dwarfs the gap between prices.
+						</p>
+						<figure class="gaps ui" data-testid="takeaway-gaps">
+							<div class="gap-row">
+								<p class="gap-label"><strong>Switch majors</strong>{short(f.between_vs_within.lowest_major)} → {short(f.between_vs_within.highest_major)}</p>
+								<div class="gap-track" aria-hidden="true"><span class="gap-bar" style:width="100%"></span></div>
+								<p class="gap-val">{fmtUSD(f.between_vs_within.between_gap)}</p>
+							</div>
+							<div class="gap-row">
+								<p class="gap-label"><strong>Pay more, same major</strong>Cheapest → priciest quarter of colleges</p>
+								<div class="gap-track" aria-hidden="true">
+									<span class="gap-range" style:width="{(gapRows.at(-1).gap / f.between_vs_within.between_gap) * 100}%"></span>
+									<span class="gap-bar" style:width="{(f.tuition_quartile_gap_within_major.median_gap / f.between_vs_within.between_gap) * 100}%"></span>
+								</div>
+								<p class="gap-val">
+									{fmtUSD(f.tuition_quartile_gap_within_major.median_gap)}<span>typical, up to {fmtUSD(gapRows.at(-1).gap)}</span>
+								</p>
+							</div>
+						</figure>
+						<p class="spread-foot ui">
+							Switching majors compares the lowest- and highest-paid of the 20 most common majors. Paying more compares
+							the cheapest and priciest quarters of colleges within each of those majors, showing the middle gap and the
+							largest.
+						</p>
+					{/snippet}
+					{@render panel(2, gaps)}
+
+					{#snippet price()}
+						<p class="panel-q">Price still shows up, a little.</p>
+						<p class="panel-insight after">
+							In all {f.tuition_quartile_gap_within_major.majors} of those majors, the priciest quarter of colleges reported more
+							than the cheapest quarter, but cheap and expensive programs overlap widely.
+						</p>
+					{/snippet}
+					{@render panel(3, price)}
+
+					{#snippet popular()}
+						<p class="panel-q">Popular isn’t the same as well paid.</p>
+						<p class="panel-insight after">
+							{short(f.popularity_vs_earnings.most_popular)} is the most common major but ranks
+							<strong>{ordinal(f.popularity_vs_earnings.most_popular_rank_by_p50_in_top20)} of 20</strong> on early pay.
+						</p>
+					{/snippet}
+					{@render panel(4, popular)}
+
+					{#snippet callback()}
+						<p class="panel-insight">Jeff Bezos and Jensen Huang didn’t need the same kind of college to reach the top.</p>
+						<p class="panel-q">For typical graduates, what you study matters more than what you pay.</p>
+						<!-- Ties the answer back to the colleges the reader picked along the way; skipped when they picked none -->
+						{#if yourGaps.length}
+							{@const med = fmtUSD(f.tuition_quartile_gap_within_major.median_gap)}
+							<p class="panel-insight after personal" data-testid="takeaway-personal">
+								{#if yourGaps.length === 1}
+									At <strong>{yourGaps[0].name}</strong>, the major you choose spans
+									<strong>{fmtUSD(yourGaps[0].gap)}</strong> in early pay, next to the {med} a pricier college typically adds.
+								{:else}
+									At your colleges, the major you choose spans <strong>{fmtUSD(yourGaps[0].gap)}</strong>
+									({yourGaps[0].name}) to <strong>{fmtUSD(yourGaps.at(-1).gap)}</strong> ({yourGaps.at(-1).name}) in early
+									pay, next to the {med} a pricier college typically adds.
+								{/if}
+							</p>
+						{/if}
+					{/snippet}
+					{@render panel(5, callback)}
 				</div>
-				<div class="gap-row">
-					<p class="gap-label"><strong>Pay more, same major</strong>Cheapest → priciest quarter of colleges</p>
-					<div class="gap-track" aria-hidden="true">
-						<span class="gap-range" style:width="{(gapRows.at(-1).gap / f.between_vs_within.between_gap) * 100}%"></span>
-						<span class="gap-bar" style:width="{(f.tuition_quartile_gap_within_major.median_gap / f.between_vs_within.between_gap) * 100}%"></span>
-					</div>
-					<p class="gap-val">
-						{fmtUSD(f.tuition_quartile_gap_within_major.median_gap)}<span>typical, up to {fmtUSD(gapRows.at(-1).gap)}</span>
-					</p>
+				<div class="bridge-steps" aria-hidden="true">
+					{#each [0, 1, 2, 3, 4, 5] as i (i)}<div class="bridge-step" data-step={i}></div>{/each}
 				</div>
-			</figure>
-
-			<ul class="takeaways">
-				<li>
-					<strong>Your major moves pay the most.</strong> A typical {short(f.between_vs_within.highest_major)} program
-					reported {(f.between_vs_within.highest_p50 / f.between_vs_within.lowest_p50).toFixed(1)} times what a typical
-					{short(f.between_vs_within.lowest_major)} program did.
-				</li>
-				<li>
-					<strong>Price still shows up, a little.</strong> In all {f.tuition_quartile_gap_within_major.majors} of those
-					majors, the priciest quarter of colleges reported more than the cheapest quarter, but cheap and expensive
-					programs overlap widely.
-				</li>
-				<li>
-					<strong>Popular isn’t the same as well paid.</strong> {short(f.popularity_vs_earnings.most_popular)} is the most
-					common major but ranks {ordinal(f.popularity_vs_earnings.most_popular_rank_by_p50_in_top20)} of 20 on early pay.
-				</li>
-			</ul>
-
-			<p class="callback">
-				Bezos and Huang didn’t need the same kind of college to reach the top. For typical graduates the data point the
-				same way: what you study matters more than what you pay.
-			</p>
+			</Scrolly>
 		</section>
+
+		<!-- Credits: the team, between the end of the story and the appendix -->
+		<div class="wrap team" data-testid="team">
+			<p class="team-label ui">By</p>
+			<ul class="team-list">
+				{#each ['Christina Wong', 'Owen Jin', 'William Wu'] as name (name)}
+					<li>{name}</li>
+				{/each}
+			</ul>
+		</div>
 
 		<!-- 5. APPENDIX: data notes moved out of the story so the charts stay uncluttered -->
 		<section class="wrap appendix" id="appendix">
@@ -1235,6 +1386,18 @@
 				<p class="back ui"><a href="#flow">↑ Back to the flow chart</a></p>
 			</article>
 		</section>
+
+		<!-- Where the reader is: one dot per section on the right edge (wide screens only) -->
+		<ProgressDots
+			sections={[
+				{ id: 'hook', label: 'Intro' },
+				{ id: 'cost', label: 'What college costs' },
+				{ id: 'flow', label: 'Price to paycheck' },
+				{ id: 'earnings', label: 'What graduates earn' },
+				{ id: 'takeaway', label: 'The answer' },
+				{ id: 'appendix', label: 'Data notes' }
+			]}
+		/>
 	{/if}
 	{#snippet failed(error)}
 		{#snippet failedBody()}
@@ -1281,6 +1444,12 @@
 		font-size: 21px;
 		max-width: var(--measure);
 		color: var(--ink-2);
+		margin: 0 0 16px;
+	}
+	.byline {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--ink);
 		margin: 0 0 32px;
 	}
 	.scope {
@@ -1888,11 +2057,6 @@
 		border: 1px solid var(--border);
 		border-radius: 12px;
 	}
-	.gaps figcaption {
-		margin: 0 0 14px;
-		font-size: 13px;
-		color: var(--ink-2);
-	}
 	.gap-row {
 		display: grid;
 		/* Fixed label and value columns so both tracks are the same width, i.e. one shared dollar scale. */
@@ -1947,6 +2111,104 @@
 		font-weight: 400;
 		color: var(--ink-2);
 	}
+	/* Takeaway spread rows: one major's pay to another's inside a single college */
+	.spread {
+		width: min(100%, 680px);
+		margin: 0 auto;
+		padding: 18px 20px 14px;
+		text-align: left;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+	}
+	.spread p {
+		margin: 0;
+	}
+	.spread-row + .spread-row {
+		margin-top: 18px;
+	}
+	.spread-label {
+		font-size: 15px;
+		margin-bottom: 8px !important;
+	}
+	.spread-track {
+		position: relative;
+		height: 14px;
+		border-radius: 4px;
+		background: var(--wash);
+	}
+	.spread-bar {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		background: var(--band-national);
+	}
+	.spread-end,
+	.spread-mark {
+		position: absolute;
+		top: 50%;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		transform: translate(-50%, -50%);
+		background: var(--ink);
+	}
+	.spread-mark,
+	.spread-mark-key {
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--surface);
+	}
+	.spread-ends {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 6px !important;
+		font-size: 13px;
+		color: var(--ink-2);
+	}
+	.spread-ends span:last-child {
+		text-align: right;
+	}
+	.spread-ends b {
+		color: var(--ink);
+		font-variant-numeric: tabular-nums;
+	}
+	.spread-ends .gap {
+		align-self: center;
+		font-weight: 700;
+		color: var(--ink);
+		font-variant-numeric: tabular-nums;
+	}
+	.spread-note {
+		margin-top: 4px !important;
+		font-size: 13px;
+		color: var(--ink-2);
+	}
+	.spread-mark-key {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: 6px;
+		border-radius: 50%;
+		vertical-align: -1px;
+	}
+	.spread figcaption {
+		margin-top: 14px;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	/* The closing line about the reader's own colleges: set apart from the answer above it */
+	.panel-insight.personal {
+		padding-top: 20px;
+		border-top: 1px solid var(--border);
+	}
+	.spread-foot {
+		max-width: 62ch;
+		margin: 14px auto 0;
+		font-size: 12.5px;
+		line-height: 1.45;
+		color: var(--ink-2);
+	}
 	@media (max-width: 600px) {
 		.gaps {
 			padding: 14px;
@@ -1957,26 +2219,6 @@
 		.gap-label {
 			grid-column: 1 / -1;
 		}
-	}
-	.takeaways {
-		max-width: var(--measure);
-		margin: 0 0 28px;
-		padding: 0;
-		list-style: none;
-	}
-	.takeaways li {
-		padding: 12px 0;
-		border-top: 1px solid var(--grid);
-		font-size: 17px;
-	}
-	.takeaways li:last-child {
-		border-bottom: 1px solid var(--grid);
-	}
-	.callback {
-		max-width: var(--measure);
-		margin: 0 0 24px;
-		font-size: 21px;
-		line-height: 1.45;
 	}
 
 	/* ---- Hook: a pinned stage. The stage never moves; each scroll step advances the story one year. ---- */
@@ -2287,6 +2529,63 @@
 	.panel-insight strong {
 		color: var(--ink);
 	}
+	/* Takeaway panels: the big line comes first and the supporting sentence sits under it */
+	.panel-insight.after {
+		margin: 24px auto 0;
+	}
+	.panel-body > .step {
+		margin-bottom: 18px;
+	}
+	.panel-body > .gaps {
+		margin: 0 auto;
+		text-align: left;
+	}
+	/* The answer section starts right at its first panel rather than below the usual section gap */
+	section#takeaway {
+		padding-top: 0;
+	}
+	/* Data panel: three plain facts about what the charts are built from */
+	.data-facts {
+		list-style: none;
+		display: grid;
+		gap: 14px;
+		width: min(100%, 560px);
+		margin: 0 auto;
+		padding: 0;
+		text-align: left;
+	}
+	.data-facts li {
+		display: grid;
+		grid-template-columns: 6.2em minmax(0, 1fr);
+		align-items: baseline;
+		gap: 14px;
+		padding-top: 14px;
+		border-top: 1px solid var(--border);
+	}
+	.fact-n {
+		font-family: var(--serif);
+		font-size: clamp(24px, 3.4vw, 32px);
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.fact-t {
+		font-size: 16px;
+		line-height: 1.45;
+		color: var(--ink-2);
+	}
+	@media (max-width: 600px) {
+		.data-facts li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 2px;
+			padding-top: 10px;
+		}
+	}
+	.data-note {
+		margin: 20px auto 0;
+		font-size: 13px;
+		color: var(--ink-2);
+	}
 	/* Third panel: the two questions the rest of the page answers, big, with their numbers */
 	.panel-qs {
 		list-style: none;
@@ -2374,10 +2673,50 @@
 		border-radius: 4px;
 		overflow-wrap: anywhere;
 	}
+	/* Side padding comes from .wrap, so the footer lines up with the page text on every screen */
 	footer {
-		padding: 64px 24px 48px;
+		padding-top: 64px;
+		padding-bottom: 48px;
 		font-size: 13px;
 		color: var(--muted);
+	}
+	/* Team credits: one bubble per person, centered between the story's end and the appendix */
+	.team {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 14px;
+		padding-top: 24px;
+		padding-bottom: 8px;
+	}
+	.team-label {
+		margin: 0;
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-2);
+	}
+	.team-list {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 10px 12px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	/* Quiet outlined pills: a firm border, no fill, shadow or color */
+	.team-list li {
+		display: inline-flex;
+		align-items: center;
+		padding: 6px 16px;
+		border: 1.5px solid var(--ink-2);
+		border-radius: 999px;
+		font-family: var(--serif);
+		font-size: 17px;
+		font-weight: 600;
+		color: var(--ink);
 	}
 
 	/* Phones: the pinned panels share the screen with the story text, so their controls get compact.

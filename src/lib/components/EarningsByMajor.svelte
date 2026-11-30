@@ -98,7 +98,8 @@
 	}
 
 	function draw(rows, hasRange, selectedMajor, colleges, width, height, compact, rowH) {
-		const labelW = compact ? Math.max(110, Math.min(170, width * 0.36)) : Math.min(250, Math.max(170, width * 0.27));
+		// Wide layouts add the rank column's width on top, so names keep their room
+		const labelW = compact ? Math.max(110, Math.min(170, width * 0.36)) : Math.min(250, Math.max(170, width * 0.27)) + 30;
 		const shareW = compact ? 0 : 104;
 		const plotX0 = compact ? labelW + 12 : labelW + shareW + 24;
 		const plotX1 = width - 14;
@@ -119,6 +120,10 @@
 		const share = d3.scaleLinear().domain([0, shareMax]).range([0, shareW - 44]).clamp(true);
 		const trackY = rowH / 2; // vertical center of the earnings marks within a row
 		const twoLineLabels = !compact && rowH >= 32;
+		// Rank column: rows arrive in ranked order (by degrees or by pay, per the page's sort), so a row's rank is
+		// its position. Names start after it.
+		const rankW = compact ? 22 : 30;
+		const nameX = 8 + rankW;
 		const head = d3.select(headEl).attr('width', headW).attr('height', height);
 		const svg = d3.select(svgEl).attr('width', plotW).attr('height', height);
 		head.selectAll('*').remove();
@@ -148,6 +153,14 @@
 			.attr('transform', `translate(0,${height - axisBottom})`)
 			.call(d3.axisBottom(x).tickValues(ticks).tickFormat(fmtUSDk).tickSizeOuter(0))
 			.call((g) => g.select('.domain').attr('stroke', 'var(--axis)'));
+		head
+			.append('text')
+			.attr('x', nameX - 8)
+			.attr('y', axisTop - 10)
+			.attr('text-anchor', 'end')
+			.attr('font-size', 12)
+			.attr('fill', 'var(--ink-2)')
+			.text('#');
 		if (!compact) {
 			head
 				.append('text')
@@ -194,7 +207,7 @@
 		hit(rowHead, 0, headW + 8)
 			.attr('tabindex', 0)
 			.attr('role', 'button')
-			.attr('aria-label', (d) => `${d.title}: show programs in this major`)
+			.attr('aria-label', (d) => `${rows.indexOf(d) + 1}. ${d.title}: show programs in this major`)
 			.on('keydown', (event, d) => {
 				if (event.key === 'Enter' || event.key === ' ') {
 					event.preventDefault();
@@ -210,17 +223,29 @@
 		const lg = rowHead.append('g').attr('class', 'marks').attr('pointer-events', 'none');
 		const g = row.append('g').attr('class', 'marks').attr('pointer-events', 'none');
 
+		// Rank numbers, right-aligned so 9 and 10 line up
+		lg.append('text')
+			.attr('class', 'rank')
+			.attr('x', nameX - 8)
+			.attr('y', twoLineLabels ? rowH / 2 - 3 : rowH / 2 + 4)
+			.attr('text-anchor', 'end')
+			.attr('font-size', compact ? 11.5 : 13)
+			.attr('font-weight', 700)
+			.attr('fill', (d) => (d.cip === selectedMajor ? 'var(--ink)' : 'var(--muted)'))
+			.style('font-variant-numeric', 'tabular-nums')
+			.text((_, i) => i + 1);
+
 		// Labels
 		lg.append('text')
-			.attr('x', 8)
+			.attr('x', nameX)
 			.attr('y', twoLineLabels ? rowH / 2 - 3 : rowH / 2 + 4)
 			.attr('font-size', compact ? 11.5 : 13)
 			.attr('font-weight', (d) => (d.cip === selectedMajor ? 700 : 500))
 			.attr('fill', 'var(--ink)')
-			.text((d) => truncate(d.title, Math.floor((compact ? headW - 8 : labelW) / (compact ? 6.3 : 6.9))));
+			.text((d) => truncate(d.title, Math.floor(((compact ? headW - 8 : labelW) - rankW) / (compact ? 6.3 : 6.9))));
 		if (twoLineLabels) {
 			lg.append('text')
-				.attr('x', 8)
+				.attr('x', nameX)
 				.attr('y', rowH / 2 + 11)
 				.attr('font-size', 11)
 				.attr('fill', 'var(--muted)')
@@ -235,7 +260,7 @@
 								: hidden[0].earn.get(d.cip).note === 'DUP'
 									? 'yours at other campus'
 									: 'yours suppressed';
-						return truncate(`${fmtInt(n)} program${n === 1 ? '' : 's'} · ${why}`, Math.floor((labelW - 8) / 5.6));
+						return truncate(`${fmtInt(n)} program${n === 1 ? '' : 's'} · ${why}`, Math.floor((labelW - 8 - rankW) / 5.6));
 					}
 					return `${fmtInt(n)} program${n === 1 ? '' : 's'} report earnings`;
 				});

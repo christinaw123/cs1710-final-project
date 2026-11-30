@@ -132,14 +132,14 @@ try {
 	const c1 = await inkColors(page);
 	check('step 2: highlighted flows are violet, not black', c1 === 'var(--hl-1)', c1);
 	const t1 = await stepText(page, 1);
-	check('step 2 quotes the cheapest group’s top-band share', t1.includes(`${expected.cheapTop} of their graduates`), expected.cheapTop);
+	check('step 2 quotes the cheapest group’s top-band share', t1.includes(`${expected.cheapTop} of their degrees`), expected.cheapTop);
 	await page.screenshot({ path: `${out}desktop-step2.png` });
 
 	await scrollToStep(page, 2);
 	s = await state(page);
 	check('step 3: priciest price group (75th–100th percentile) highlighted', s.on.join() === 'b3', s.on.join());
 	const t2 = await stepText(page, 2);
-	check('step 3 quotes the priciest group’s top-band share', t2.includes(`${expected.priceyTop} reached the top band`), expected.priceyTop);
+	check('step 3 quotes the priciest group’s top-band share', t2.includes(`${expected.priceyTop} of their degrees reached the top band`), expected.priceyTop);
 	await page.screenshot({ path: `${out}desktop-step3.png` });
 
 	await scrollToStep(page, 3);
@@ -172,14 +172,14 @@ try {
 	check('Clear returns to the story highlight', s.on.join() === 'f14,f42', s.on.join());
 
 	// A tuition range typed above highlights its colleges' degrees (when no story step or click applies)
-	// Type the range into the step-1 filter bar: open its tuition chip, then fill both inputs
+	// Set the range with the step-1 filter bar's tuition slider: move each handle as a drag would (input, then
+	// the release's change)
 	await page.evaluate(async (lo, hi) => {
 		const frame = () => new Promise((r) => setTimeout(r, 50));
-		document.querySelector('[data-testid="cost-tuition"]')?.click();
-		await frame();
-		for (const [id, v] of [['cost-range-lo', lo], ['cost-range-hi', hi]]) {
-			const el = document.getElementById(id);
+		for (const [end, v] of [['lo', lo], ['hi', hi]]) {
+			const el = document.querySelector(`[data-testid="cost-tuition-${end}"]`);
 			el.value = v;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
 			el.dispatchEvent(new Event('change', { bubbles: true }));
 			await frame();
 		}
