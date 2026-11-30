@@ -53,6 +53,7 @@
 	let earningsStep = $state(null);
 	let vw = $state(1200);
 	let vh = $state(900);
+	let scrollY = $state(0);
 	let tuitionStickyH = $state(0);
 	let earningsStickyH = $state(0);
 	let earningsPanel = $state(null);
@@ -522,7 +523,7 @@
 	const spreadMax = (rows) => Math.ceil(d3.max(rows, (r) => r.hi?.earn ?? 0) / 20000) * 20000 || 1;
 </script>
 
-<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
+<svelte:window bind:innerWidth={vw} bind:innerHeight={vh} bind:scrollY />
 
 <svelte:head>
 	<title>Does a more expensive college mean a bigger paycheck?</title>
@@ -554,15 +555,25 @@
 	/>
 {/snippet}
 
-<header class="hero">
-	<div class="wrap">
-		<p class="kicker">CS1710 final project</p>
+<!-- Title page: the question fills the first screen, with a hopping cue that fades once the reader starts scrolling -->
+<header class="hero wrap">
+	<p class="kicker">CS1710 final project</p>
+	<div class="title">
 		<h1>Does a more expensive college mean a bigger paycheck?</h1>
-		<p class="dek">Let us first look at the story of two engineers. One went to an Ivy League school, the other to a state school. 
-			Both ended up becoming billionaires and the centerpieces of the AI boom.</p>
 		<p class="byline ui" data-testid="byline">By Christina Wong, Owen Jin and William Wu</p>
 	</div>
+	<a class="cue ui" class:gone={scrollY > 40} href="#lead" data-testid="scroll-cue">
+		<span>Scroll to find out</span>
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M6 9l6 6 6-6" />
+		</svg>
+	</a>
 </header>
+
+<div class="wrap lead" id="lead">
+	<p class="dek">Let us first look at the story of two engineers. One went to an Ivy League school, the other to a state school.
+		Both ended up becoming billionaires and the centerpieces of the AI boom.</p>
+</div>
 
 <main>
 	{#snippet dataError(title, body)}
@@ -1424,33 +1435,93 @@
 			padding: 0 16px;
 		}
 	}
+	/* Title page: kicker on top, the question centered, the scroll cue pinned to the bottom of the first screen */
 	.hero {
-		padding: 72px 0 40px;
-		border-bottom: 1px solid var(--border);
+		min-height: 100svh;
+		box-sizing: border-box;
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		padding-top: 28px;
+		padding-bottom: 24px;
 	}
 	.kicker {
 		font-size: 13px;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-2);
-		margin: 0 0 12px;
+		margin: 0;
+	}
+	.hero .title {
+		align-self: center;
+		padding: 4vh 0 2vh;
 	}
 	h1 {
-		font-size: clamp(34px, 6vw, 56px);
-		max-width: 20ch;
-		margin: 0 0 20px;
-	}
-	.dek {
-		font-size: 21px;
-		max-width: var(--measure);
-		color: var(--ink-2);
-		margin: 0 0 16px;
+		font-size: clamp(44px, 8.4vw, 104px);
+		line-height: 1.02;
+		letter-spacing: -0.02em;
+		max-width: 14ch;
+		margin: 0 0 28px;
 	}
 	.byline {
 		font-size: 14px;
 		font-weight: 600;
 		color: var(--ink);
-		margin: 0 0 32px;
+		margin: 0;
+	}
+	.cue {
+		justify-self: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink-2);
+		text-decoration: none;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		transition: opacity 0.4s ease;
+	}
+	.cue:hover {
+		color: var(--ink);
+	}
+	.cue.gone {
+		opacity: 0;
+		pointer-events: none;
+	}
+	.cue svg {
+		width: 32px;
+		height: 32px;
+		animation: cue-hop 1.8s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+	}
+	@keyframes cue-hop {
+		0%,
+		55%,
+		100% {
+			transform: translateY(0);
+		}
+		25% {
+			transform: translateY(9px);
+		}
+		40% {
+			transform: translateY(2px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.cue svg {
+			animation: none;
+		}
+	}
+	/* The old dek, now the lead-in to the hook just below the fold */
+	.lead {
+		border-top: 1px solid var(--border);
+		padding-top: 96px;
+	}
+	.dek {
+		font-size: 23px;
+		max-width: var(--measure);
+		color: var(--ink-2);
+		margin: 0;
 	}
 	.scope {
 		display: grid;

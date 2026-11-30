@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Title page draft</title>
+<style>
+	/* Same tokens as src/app.css so the mock matches the site */
+	:root {
+		color-scheme: light;
+		--page: #f9f9f7;
+		--ink: #0b0b0b;
+		--ink-2: #52514e;
+		--muted: #898781;
+		--border: rgba(11, 11, 11, 0.1);
+		--serif: 'Iowan Old Style', 'Charter', 'Source Serif Pro', Georgia, 'Times New Roman', serif;
+		--sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+		--measure: 680px;
+		--wide: 1080px;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root { color-scheme: dark; --page: #0d0d0d; --ink: #f0efec; --ink-2: #c3c2b7; --border: rgba(255,255,255,0.1); }
+	}
+	body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--serif); font-size: 19px; line-height: 1.6; }
+	.wrap { max-width: var(--wide); margin: 0 auto; padding: 0 24px; }
+	@media (max-width: 600px) { .wrap { padding: 0 16px; } }
+
+	/* ---- The title page ---- */
+	.hero {
+		min-height: 100svh;
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		box-sizing: border-box;
+		padding-top: 28px;
+		padding-bottom: 24px;
+	}
+	.kicker {
+		font-family: var(--sans);
+		font-size: 13px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-2);
+		margin: 0;
+	}
+	.title {
+		align-self: center;
+		padding: 4vh 0 2vh;
+	}
+	h1 {
+		font-size: clamp(44px, 8.4vw, 104px);
+		line-height: 1.02;
+		letter-spacing: -0.02em;
+		max-width: 14ch;
+		margin: 0 0 28px;
+		text-wrap: balance;
+	}
+	.byline {
+		font-family: var(--sans);
+		font-size: 14px;
+		font-weight: 600;
+		margin: 0;
+	}
+
+	/* Scroll cue: label + chevron that hops, fades once the reader starts scrolling */
+	.cue {
+		justify-self: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink-2);
+		text-decoration: none;
+		font-family: var(--sans);
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		transition: opacity 0.4s ease;
+	}
+	.cue:hover { color: var(--ink); }
+	.cue.gone { opacity: 0; pointer-events: none; }
+	.cue svg { width: 32px; height: 32px; animation: hop 1.8s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+	@keyframes hop {
+		0%, 55%, 100% { transform: translateY(0); }
+		25% { transform: translateY(9px); }
+		40% { transform: translateY(2px); }
+	}
+	@media (prefers-reduced-motion: reduce) { .cue svg { animation: none; } }
+
+	/* ---- What comes right after (the old dek, now the lead-in to the hook) ---- */
+	.lead {
+		border-top: 1px solid var(--border);
+		padding-top: 96px;
+	}
+	.lead p { font-size: 23px; max-width: var(--measure); color: var(--ink-2); margin: 0 0 24px; }
+	.placeholder {
+		font-family: var(--sans); font-size: 13px; color: var(--muted);
+		border: 1px dashed var(--border); border-radius: 8px; padding: 48px; text-align: center; margin-bottom: 120px;
+	}
+</style>
+</head>
+<body>
+	<header class="hero wrap">
+		<p class="kicker">CS1710 final project</p>
+		<div class="title">
+			<h1>Does a more expensive college mean a bigger paycheck?</h1>
+			<p class="byline">By Christina Wong, Owen Jin and William Wu</p>
+		</div>
+		<a class="cue" href="#lead" aria-label="Scroll to find out">
+			<span>Scroll to find out</span>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M6 9l6 6 6-6" />
+			</svg>
+		</a>
+	</header>
+
+	<section class="lead wrap" id="lead">
+		<p>Let us first look at the story of two engineers. One went to an Ivy League school, the other to a state school.
+			Both ended up becoming billionaires and the centerpieces of the AI boom.</p>
+		<div class="placeholder">(the two-billionaires hook continues here)</div>
+	</section>
+
+	<script>
+		const cue = document.querySelector('.cue');
+		addEventListener('scroll', () => cue.classList.toggle('gone', scrollY > 40), { passive: true });
+	</script>
+</body>
+</html>
