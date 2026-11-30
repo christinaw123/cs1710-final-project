@@ -23,6 +23,19 @@
 	/* Flow-chart highlights: palette slots 7 (violet) and 5 (magenta), never the school-type hues */
 	--hl-1: #6250d6;
 	--hl-2: #e87ba4;
+	/* Flow-chart field colors: one fixed hue per field, so a field keeps its color in every step.
+	   Engineering and Psychology reuse --hl-1 / --hl-2 from the story's comparison step. */
+	--field-14: var(--hl-1);
+	--field-42: var(--hl-2);
+	--field-52: #11807a;
+	--field-51: #cc3b3b;
+	--field-45: #b5850b;
+	--field-26: #5e8f1f;
+	--field-11: #1a95cf;
+	--field-50: #9c5a2c;
+	--field-13: #8e3a8c;
+	--field-09: #c2185b;
+	--field-other: #4f5d75;
 	--draft: #9a6b00;
 	--draft-wash: #fbf4e2;
 
@@ -56,6 +69,15 @@
 		--accent: #3987e5;
 		--hl-1: #9085e9;
 		--hl-2: #d55181;
+		--field-52: #2fb3a9;
+		--field-51: #ec6461;
+		--field-45: #ddb03a;
+		--field-26: #93c450;
+		--field-11: #4fb6e6;
+		--field-50: #cf8a55;
+		--field-13: #c06fbe;
+		--field-09: #ec5f93;
+		--field-other: #9aa7bd;
 		--draft: #e0b04a;
 		--draft-wash: #26211a;
 	}
@@ -83,6 +105,15 @@
 	--accent: #3987e5;
 	--hl-1: #9085e9;
 	--hl-2: #d55181;
+	--field-52: #2fb3a9;
+	--field-51: #ec6461;
+	--field-45: #ddb03a;
+	--field-26: #93c450;
+	--field-11: #4fb6e6;
+	--field-50: #cf8a55;
+	--field-13: #c06fbe;
+	--field-09: #ec5f93;
+	--field-other: #9aa7bd;
 	--draft: #e0b04a;
 	--draft-wash: #26211a;
 }

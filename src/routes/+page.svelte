@@ -436,10 +436,16 @@
 	const flowHighlight = $derived.by(() => {
 		if (!flow) return null;
 		const ids = flowStoryIds ?? (flowPlay && flowPick ? [flowPick] : null);
-		// One color group per highlighted node (the chart colors them --hl-1, --hl-2)
+		// One color group per highlighted node: a field always gets its own --field-* color (the same in the
+		// story and the playground); price and pay groups fall back to --hl-1, --hl-2 by position.
 		if (ids) {
 			return {
-				groups: ids.map((id) => ({ node: id, keep: keepNode(id), label: flowNodeName(id) })),
+				groups: ids.map((id, i) => ({
+					node: id,
+					keep: keepNode(id),
+					label: flowNodeName(id),
+					color: id[0] === 'f' ? `var(--field-${id.slice(1)})` : `var(--hl-${i + 1})`
+				})),
 				fromPick: !flowStoryIds
 			};
 		}
@@ -868,7 +874,7 @@
 							{#if flowHighlight}
 								<span>
 									Highlighting
-									{#each flowHighlight.groups as g, i (g.label)}{#if i > 0}{' and '}{/if}<span class="key-hl" style:background="var(--hl-{i + 1})"></span>{g.label}{/each}.
+									{#each flowHighlight.groups as g, i (g.label)}{#if i > 0}{' and '}{/if}<span class="key-hl" style:background={g.color ?? `var(--hl-${i + 1})`}></span>{g.label}{/each}.
 								</span>
 								{#if flowHighlight.fromPick}<button class="chip" onclick={() => (flowPick = null)}>Clear</button>{/if}
 							{:else if flowPlay}

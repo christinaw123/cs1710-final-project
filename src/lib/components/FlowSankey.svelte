@@ -5,7 +5,8 @@
 	// with the dollar range as a caption underneath.
 	// All flows stay in gray; a highlight (story step, clicked node, or the brushed tuition range) is drawn
 	// on top, in color, as the part of each flow that belongs to it. Up to two groups can be highlighted at
-	// once, each in its own color (--hl-1 violet, --hl-2 magenta).
+	// once, each in its own color: a group's `color` if it has one (fields use their fixed --field-* hue),
+	// otherwise --hl-1 violet / --hl-2 magenta by position.
 	import * as d3 from 'd3';
 	import { sankey, sankeyLinkHorizontal } from 'd3-sankey';
 	import { onMount, untrack } from 'svelte';
@@ -14,7 +15,7 @@
 
 	let {
 		flow, // flowData(): { rows, brackets, fields, bands }
-		highlight = null, // { groups: [{ node: id | null, keep(row) -> bool }] } or null; one color per group
+		highlight = null, // { groups: [{ node: id | null, keep(row) -> bool, color? }] } or null; one color per group
 		picked = null, // node id(s) shown as clicked (drawn with a ring): the reader's pick, or the story's
 		interactive = true, // false during the guided story steps: bars can't be clicked until the playground step
 		height = 440,
@@ -241,6 +242,7 @@
 		const linkH = (d) => Math.max(1, d.width);
 		// Each group's part of a flow is drawn along the top edge of that flow at its share of the width,
 		// stacked below any earlier group's part, so overlapping groups never cover each other.
+		const colorOf = (gi) => groups[gi]?.color ?? `var(--hl-${gi + 1})`;
 		const segs = [];
 		const used = new Map(); // link id -> share of its width already drawn
 		groups.forEach((g, gi) => {
@@ -266,7 +268,7 @@
 			.data(segs, (s) => s.key)
 			.join('path')
 			.attr('d', path)
-			.attr('stroke', (s) => `var(--hl-${s.gi + 1})`);
+			.attr('stroke', (s) => colorOf(s.gi));
 		(reduce ? ink : ink.transition().duration(300)).attr('stroke-width', (s) => Math.max(0.75, linkH(s.d) * s.part));
 
 		// Highlighted nodes take their group's color, so each color sits next to its own label.
@@ -275,7 +277,7 @@
 			.classed('on', (d) => groupOf(d.id) >= 0)
 			.classed('picked', (d) => [picked].flat().includes(d.id))
 			.select('.bar')
-			.style('fill', (d) => (groupOf(d.id) >= 0 ? `var(--hl-${groupOf(d.id) + 1})` : null));
+			.style('fill', (d) => (groupOf(d.id) >= 0 ? colorOf(groupOf(d.id)) : null));
 
 		// Right-hand labels show where the highlighted degrees end up (only for a single group, since one
 		// share would blend two groups together)

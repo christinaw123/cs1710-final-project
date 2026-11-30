@@ -149,7 +149,7 @@ try {
 	const bars = await page.evaluate(() =>
 		['f14', 'f42'].map((id) => document.querySelector(`#flow g.node[data-node="${id}"] .bar`).style.fill).join()
 	);
-	check('step 4: each field gets its own color, on its flows and its bar', c3 === 'var(--hl-1),var(--hl-2)' && bars === 'var(--hl-1),var(--hl-2)', `${c3} / bars ${bars}`);
+	check('step 4: each field gets its own color, on its flows and its bar', c3 === 'var(--field-14),var(--field-42)' && bars === 'var(--field-14),var(--field-42)', `${c3} / bars ${bars}`);
 	const t3 = await stepText(page, 3);
 	check('step 4 quotes engineering at the cheapest and priciest groups', t3.includes(`${expected.engCheap} of engineering`) && t3.includes(`${expected.engPricey} at the priciest`), `${expected.engCheap} / ${expected.engPricey}`);
 	const shares = await page.$$eval('#flow tspan.share', (els) => els.map((e) => e.textContent).join(''));
@@ -170,6 +170,7 @@ try {
 	await pause(300);
 	s = await state(page);
 	check('Clear returns to the story highlight', s.on.join() === 'f14,f42', s.on.join());
+
 
 	// A tuition range typed above highlights its colleges' degrees (when no story step or click applies)
 	// Set the range with the step-1 filter bar's tuition slider: move each handle as a drag would (input, then
