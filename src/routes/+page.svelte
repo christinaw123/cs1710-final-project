@@ -570,9 +570,14 @@
 	</a>
 </header>
 
-<div class="wrap lead" id="lead">
-	<p class="dek">Let us first look at the story of two engineers. One went to an Ivy League school, the other to a state school.
-		Both ended up becoming billionaires and the centerpieces of the AI boom.</p>
+<!-- Hook: a screen of its own that poses the guess before the timeline reveals the answer.
+	Prices are today's published tuition (Oregon State in-state, Princeton), rounded from the hook cards. -->
+<div class="wrap lead" id="lead" data-testid="hook-question">
+	<div class="panel-body">
+		<p class="panel-insight">Two engineering students. One went to a state school that charges about $11,500 a year.
+			The other went to Princeton, at about $51,000.</p>
+		<p class="panel-q">Forty years later, which one is richer?</p>
+	</div>
 </div>
 
 <main>
@@ -695,8 +700,7 @@
 				<div class="panel" class:shown={(bridgeStep ?? 0) === 0} aria-hidden={(bridgeStep ?? 0) !== 0}>
 					<div class="panel-body">
 						<p class="panel-insight">
-							Different people. Different journeys. Very different colleges. Both are now among the ten richest
-							people on Earth.
+							Trick question. Both are now among the ten richest people on Earth, from very different colleges.
 						</p>
 						<p class="panel-q">So does the college you go to matter?</p>
 					</div>
@@ -1512,16 +1516,13 @@
 			animation: none;
 		}
 	}
-	/* The old dek, now the lead-in to the hook just below the fold */
+	/* The hook question gets a full screen to itself, set like the bridge panels, before the timeline starts */
 	.lead {
 		border-top: 1px solid var(--border);
-		padding-top: 96px;
-	}
-	.dek {
-		font-size: 23px;
-		max-width: var(--measure);
-		color: var(--ink-2);
-		margin: 0;
+		min-height: 100vh;
+		min-height: 100svh;
+		display: grid;
+		place-items: center;
 	}
 	.scope {
 		display: grid;
