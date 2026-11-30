@@ -489,26 +489,6 @@
 	const tuitionMed = (label) => f.tuition_by_control.values[label];
 	const short = (t) => t.split(',')[0];
 
-	// Takeaway: how far apart majors are inside one college. Each row runs from one major's early pay to another's,
-	// on a dollar scale shared by every row in its panel.
-	const earnAt = (unitid, cip) => programsByUnit.get(unitid)?.find((p) => p.cip === cip)?.earn ?? null;
-	const majorName = (cip) => short(majorByCip.get(cip)?.title ?? cip);
-	// Back to the hook: History vs. Computer Science (the closest reported major to Bezos's EE and CS degree;
-	// Princeton's electrical engineering earnings are withheld for privacy), with Huang's own major marked.
-	const HOOK_LOW = '5401';
-	const HOOK_HIGH = '1107';
-	const HOOK_EE = '1410';
-	const hookSpread = $derived(
-		data
-			? HOOK_PEOPLE.map((p) => ({
-					key: p.key,
-					label: `${p.school} (${p.name.split(' ')[1]})`,
-					lo: { name: majorName(HOOK_LOW), earn: earnAt(p.unitid, HOOK_LOW) },
-					hi: { name: majorName(HOOK_HIGH), earn: earnAt(p.unitid, HOOK_HIGH) },
-					mark: p.key === 'huang' ? { name: 'Electrical Engineering, his major', earn: earnAt(p.unitid, HOOK_EE) } : null
-				})).filter((r) => r.lo.earn != null && r.hi.earn != null)
-			: []
-	);
 	// The reader's own colleges, for the closing line: how far apart the lowest- and highest-paid reported majors
 	// are at each (colleges with fewer than two reporting majors are left out). Empty when nothing was picked.
 	const yourGaps = $derived(
@@ -520,7 +500,6 @@
 			.filter(Boolean)
 			.sort((x, y) => x.gap - y.gap)
 	);
-	const spreadMax = (rows) => Math.ceil(d3.max(rows, (r) => r.hi?.earn ?? 0) / 20000) * 20000 || 1;
 </script>
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} bind:scrollY />
@@ -1129,47 +1108,9 @@
 					{/snippet}
 					{@render panel(0, answer)}
 
-					<!-- One row per college: a bar from one major's early pay to another's, on the panel's shared scale -->
-					{#snippet spread(rows, testid)}
-						{@const max = spreadMax(rows)}
-						<figure class="spread ui" data-testid={testid}>
-							{#each rows as r (r.key)}
-								<div class="spread-row">
-									<p class="spread-label"><strong>{r.label}</strong></p>
-									<div class="spread-track" aria-hidden="true">
-											<span class="spread-bar" style:left="{(r.lo.earn / max) * 100}%" style:width="{((r.hi.earn - r.lo.earn) / max) * 100}%"></span>
-											<span class="spread-end" style:left="{(r.lo.earn / max) * 100}%"></span>
-											<span class="spread-end" style:left="{(r.hi.earn / max) * 100}%"></span>
-											{#if r.mark?.earn != null}<span class="spread-mark" style:left="{(r.mark.earn / max) * 100}%"></span>{/if}
-										</div>
-										<p class="spread-ends">
-											<span>{r.lo.name} <b>{fmtUSD(r.lo.earn)}</b></span>
-											<span class="gap">+{fmtUSD(r.hi.earn - r.lo.earn)}</span>
-											<span>{r.hi.name} <b>{fmtUSD(r.hi.earn)}</b></span>
-										</p>
-										{#if r.mark}
-											<p class="spread-note"><span class="spread-mark-key"></span>{r.mark.name}: {r.mark.earn != null ? fmtUSD(r.mark.earn) : 'not reported'}</p>
-										{/if}
-								</div>
-							{/each}
-							<figcaption>Median earnings one year after graduating · scale $0–{fmtUSD(max)}</figcaption>
-						</figure>
-					{/snippet}
-
-					{#snippet hook()}
-						<p class="panel-insight">Back at Bezos’s and Huang’s colleges, the major splits graduates’ pay wide open.</p>
-						{@render spread(hookSpread, 'takeaway-hook')}
-						<p class="spread-foot ui">
-							Computer science is the closest major to Bezos’s that both colleges report. Princeton withholds its
-							electrical engineering earnings for privacy.
-						</p>
-					{/snippet}
-					{@render panel(1, hook)}
-
 					{#snippet gaps()}
 						<p class="panel-insight">
-							But Bezos and Huang aren’t typical, and neither are their colleges. Across every college in the data, the
-							gap between majors dwarfs the gap between prices.
+							Across every college in the data, the gap between majors dwarfs the gap between prices.
 						</p>
 						<figure class="gaps ui" data-testid="takeaway-gaps">
 							<div class="gap-row">
@@ -1194,25 +1135,7 @@
 							largest.
 						</p>
 					{/snippet}
-					{@render panel(2, gaps)}
-
-					{#snippet price()}
-						<p class="panel-q">Price still shows up, a little.</p>
-						<p class="panel-insight after">
-							In all {f.tuition_quartile_gap_within_major.majors} of those majors, the priciest quarter of colleges reported more
-							than the cheapest quarter, but cheap and expensive programs overlap widely.
-						</p>
-					{/snippet}
-					{@render panel(3, price)}
-
-					{#snippet popular()}
-						<p class="panel-q">Popular isn’t the same as well paid.</p>
-						<p class="panel-insight after">
-							{short(f.popularity_vs_earnings.most_popular)} is the most common major but ranks
-							<strong>{ordinal(f.popularity_vs_earnings.most_popular_rank_by_p50_in_top20)} of 20</strong> on early pay.
-						</p>
-					{/snippet}
-					{@render panel(4, popular)}
+					{@render panel(1, gaps)}
 
 					{#snippet callback()}
 						<p class="panel-insight">Jeff Bezos and Jensen Huang didn’t need the same kind of college to reach the top.</p>
@@ -1232,10 +1155,10 @@
 							</p>
 						{/if}
 					{/snippet}
-					{@render panel(5, callback)}
+					{@render panel(2, callback)}
 				</div>
 				<div class="bridge-steps" aria-hidden="true">
-					{#each [0, 1, 2, 3, 4, 5] as i (i)}<div class="bridge-step" data-step={i}></div>{/each}
+					{#each [0, 1, 2] as i (i)}<div class="bridge-step" data-step={i}></div>{/each}
 				</div>
 			</Scrolly>
 		</section>
@@ -2186,92 +2109,6 @@
 		font-size: 12px;
 		font-weight: 400;
 		color: var(--ink-2);
-	}
-	/* Takeaway spread rows: one major's pay to another's inside a single college */
-	.spread {
-		width: min(100%, 680px);
-		margin: 0 auto;
-		padding: 18px 20px 14px;
-		text-align: left;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-	}
-	.spread p {
-		margin: 0;
-	}
-	.spread-row + .spread-row {
-		margin-top: 18px;
-	}
-	.spread-label {
-		font-size: 15px;
-		margin-bottom: 8px !important;
-	}
-	.spread-track {
-		position: relative;
-		height: 14px;
-		border-radius: 4px;
-		background: var(--wash);
-	}
-	.spread-bar {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		background: var(--band-national);
-	}
-	.spread-end,
-	.spread-mark {
-		position: absolute;
-		top: 50%;
-		width: 12px;
-		height: 12px;
-		border-radius: 50%;
-		transform: translate(-50%, -50%);
-		background: var(--ink);
-	}
-	.spread-mark,
-	.spread-mark-key {
-		background: var(--accent);
-		box-shadow: 0 0 0 2px var(--surface);
-	}
-	.spread-ends {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		margin-top: 6px !important;
-		font-size: 13px;
-		color: var(--ink-2);
-	}
-	.spread-ends span:last-child {
-		text-align: right;
-	}
-	.spread-ends b {
-		color: var(--ink);
-		font-variant-numeric: tabular-nums;
-	}
-	.spread-ends .gap {
-		align-self: center;
-		font-weight: 700;
-		color: var(--ink);
-		font-variant-numeric: tabular-nums;
-	}
-	.spread-note {
-		margin-top: 4px !important;
-		font-size: 13px;
-		color: var(--ink-2);
-	}
-	.spread-mark-key {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 6px;
-		border-radius: 50%;
-		vertical-align: -1px;
-	}
-	.spread figcaption {
-		margin-top: 14px;
-		font-size: 12px;
-		color: var(--muted);
 	}
 	/* The closing line about the reader's own colleges: set apart from the answer above it */
 	.panel-insight.personal {
