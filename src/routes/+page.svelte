@@ -60,11 +60,11 @@
 
 	// Opening hook: two electrical engineers, one Ivy League and one state school, told in year order.
 	// Net worths: Forbes for Bezos (1998, 2006, 2020, 2026) and Huang (2020, 2026). Huang's 1999 and 2006 values (est)
-	// value his Nvidia shares from SEC filings. Tuition comes from our own data. Sources and photo credits: Appendix D.
+	// value his Nvidia shares from SEC filings. Tuition is what each paid in the 1980s, rounded, in today's dollars. Sources and photo credits: Appendix D.
 	let hookStep = $state(null);
 	const HOOK_PEOPLE = [
-		{ key: 'bezos', name: 'Jeff Bezos', school: 'Princeton', type: 'private nonprofit (Ivy League)', unitid: '186131', color: 'var(--c-nonprofit)', inState: false },
-		{ key: 'huang', name: 'Jensen Huang', school: 'Oregon State', type: 'public', unitid: '209542', color: 'var(--c-public)', inState: true }
+		{ key: 'bezos', name: 'Jeff Bezos', school: 'Princeton', type: 'private nonprofit (Ivy League)', unitid: '186131', color: 'var(--c-nonprofit)', inState: false, tuition: 29000 },
+		{ key: 'huang', name: 'Jensen Huang', school: 'Oregon State', type: 'public', unitid: '209542', color: 'var(--c-public)', inState: true, tuition: 5000 }
 	];
 	// Photos of places and products belong to their event. Photos of the two men carry `taken` and are attached
 	// only to events in or after that year, so no photo ever appears before the year it was taken.
@@ -571,11 +571,11 @@
 </header>
 
 <!-- Hook: a screen of its own that poses the guess before the timeline reveals the answer.
-	Prices are today's published tuition (Oregon State in-state, Princeton), rounded from the hook cards. -->
+	Prices match the hook cards (HOOK_PEOPLE tuition: Oregon State in-state, Princeton). -->
 <div class="wrap lead" id="lead" data-testid="hook-question">
 	<div class="panel-body">
-		<p class="panel-insight">Two engineering students. One went to a state school that charges about $11,500 a year.
-			The other went to Princeton, at about $51,000.</p>
+		<p class="panel-insight">Two engineering students. One went to Oregon State, a state school, where tuition was about $5,000 a year.
+			The other went to Princeton, where tuition was about $29,000.</p>
 		<p class="panel-q">Forty years later, which one is richer?</p>
 	</div>
 </div>
@@ -616,14 +616,13 @@
 				<div class="hook-stage" data-testid="hook-stage">
 					<div class="stage-row stage-top">
 						{#each HOOK_PEOPLE as p, side (p.key)}
-							{@const school = schoolById.get(p.unitid)}
 							{@const w = stage[p.key].worth}
 							{@const here = stage[p.key].event?.year === stageYear}
 							{#if side === 1}<div aria-hidden="true"></div>{/if}
 							<div class="stage-person" class:idle={!here} style="--person-color: {p.color}" data-testid="hook-head-{p.key}">
 								<p class="who"><span class="swatch" style:background={p.color}></span>{p.name}</p>
 								<p class="school ui">
-									{p.school}<span class="long">{` · ${p.type}`}</span>{` · ${fmtUSD(school?.tuition_in)}/yr${p.inState ? ' in-state' : ''}`}
+									{p.school}<span class="long">{` · ${p.type}`}</span>{` · ~${fmtUSD(p.tuition)}/yr${p.inState ? ' in-state' : ''}`}
 								</p>
 								<p class="worth" data-testid="hook-worth-{p.key}">{w ? fmtWorth(w) : '—'}</p>
 								<p class="worth-cap ui">
@@ -1368,9 +1367,14 @@
 					shows how far along he was, not who was richer; the numbers above the bars compare the two.
 				</p>
 				<p class="source ui">
-					<strong>Tuition</strong> is the published 2017–18 to 2021–22 average from College Scorecard, the same figures as
-					the tuition chart; Oregon State’s is the in-state price. Two people are anecdotes, not evidence. They set up the
-					question that the rest of the page answers with data.
+					<strong>Tuition</strong> in the hook is what each paid while in college, rounded and adjusted for inflation to
+					today’s dollars, so it is not the same as the recent prices in the tuition chart. Huang: Oregon State’s
+					<a href="https://budget.oregonstate.edu/sites/budget.oregonstate.edu/files/2025-02/historical_tf_ay74-ay93.pdf">historical
+					tuition and fee rates, 1973–74 through 1992–93</a>, from the university’s budget office ($846, $924, $1,175,
+					$1,356 and $1,410 a year, in-state). Bezos: the federal survey
+					<a href="http://files.eric.ed.gov/fulltext/ED231315.pdf">College Costs: Basic Student Charges, 1982–83</a>
+					(NCES), which lists Princeton at $8,380 tuition, $1,350 room and $1,698 board for his freshman year. Two people
+					are anecdotes, not evidence. They set up the question that the rest of the page answers with data.
 				</p>
 				<p class="source ui"><strong>Photos</strong> (Wikimedia Commons; resized, and some cropped to frame the person):</p>
 				<ul class="credits source ui">

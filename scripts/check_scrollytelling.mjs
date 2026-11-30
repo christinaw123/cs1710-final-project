@@ -91,7 +91,7 @@ async function walkHook(page, label, shots = false) {
 	const tuition = await page.evaluate(() =>
 		['bezos', 'huang'].map((p) => document.querySelector(`[data-testid="hook-head-${p}"] .school`).textContent.replace(/\s+/g, ' '))
 	);
-	check(`${label}: hook shows both schools' tuition from the data`, tuition[0]?.includes('$50,958') && tuition[1]?.includes('$11,545'), tuition.join(' | '));
+	check(`${label}: hook shows both schools' tuition`, tuition[0]?.includes('~$29,000') && tuition[1]?.includes('~$5,000'), tuition.join(' | '));
 	const n = HOOK_YEARS.length;
 	const order = [...Array(n).keys(), ...[...Array(n - 1).keys()].reverse()]; // down, then back up
 	let pinned = true;
